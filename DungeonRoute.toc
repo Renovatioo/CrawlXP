@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Dungeon Route
+## Notes: Step-by-step dungeon quest leveling route for WoW: Forever, with an arrow to the next step (TomTom optional).
+## Author: Hultman
+## Version: 0.1.0-dev55
+## SavedVariables: DungeonRouteDB
+## SavedVariablesPerCharacter: DungeonRouteCharDB
+## OptionalDeps: TomTom
+
+Data_Alliance.lua
+Data_Horde.lua
+Data_Human.lua
+Data_Dwarf.lua
+Data_Gnome.lua
+Data_NightElf.lua
+RouteArt.lua
+TravelData.lua
+Core.lua

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+ <defs>
+  <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+   <stop offset="0" stop-color="#2b2350"/><stop offset="0.6" stop-color="#16122c"/><stop offset="1" stop-color="#0a0816"/>
+  </radialGradient>
+  <radialGradient id="door" cx="50%" cy="70%" r="70%">
+   <stop offset="0" stop-color="#ffd27a"/><stop offset="0.35" stop-color="#e08a2c"/><stop offset="1" stop-color="#3a1608"/>
+  </radialGradient>
+  <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#9a93ad"/><stop offset="1" stop-color="#4b4560"/>
+  </linearGradient>
+  <linearGradient id="crys" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#e6fffb"/><stop offset="0.45" stop-color="#5ee6d4"/><stop offset="1" stop-color="#127f8c"/>
+  </linearGradient>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+  <clipPath id="c"><rect width="512" height="512" rx="96"/></clipPath>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+ </defs>
+ <g clip-path="url(#c)">
+ <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+ <rect x="10" y="10" width="492" height="492" rx="88" fill="none" stroke="#c9a24a" stroke-width="6" opacity="0.85"/>
+ <!-- stars -->
+ <g fill="#cfc6ff" opacity="0.7"><circle cx="90" cy="96" r="2.5"/><circle cx="410" cy="120" r="2"/><circle cx="430" cy="70" r="3"/><circle cx="70" cy="190" r="2"/><circle cx="130" cy="60" r="1.8"/></g>
+ <!-- door glow -->
+ <ellipse cx="256" cy="250" rx="120" ry="130" fill="#ff9d3a" opacity="0.35" filter="url(#glow)"/>
+ <!-- archway stones -->
+ <path d="M136 330 V210 A120 120 0 0 1 376 210 V330 H326 V215 A70 70 0 0 0 186 215 V330 Z" fill="url(#stone)" stroke="#221d33" stroke-width="5" stroke-linejoin="round"/>
+ <g stroke="#221d33" stroke-width="4" fill="none">
+  <path d="M136 270 H186 M326 270 H376 M136 230 H186 M326 230 H376"/>
+  <path d="M152 150 L195 180 M360 150 L317 180 M200 108 L222 155 M312 108 L290 155 M256 92 V145"/>
+ </g>
+ <!-- keystone -->
+ <path d="M236 86 H276 L270 148 H242 Z" fill="#c9a24a" stroke="#221d33" stroke-width="5" stroke-linejoin="round"/>
+ <!-- doorway -->
+ <path d="M186 330 V215 A70 70 0 0 1 326 215 V330 Z" fill="url(#door)"/>
+ <!-- ground -->
+ <path d="M60 330 H452" stroke="#221d33" stroke-width="6"/>
+ <path d="M40 336 Q256 316 472 336 L472 512 L40 512 Z" fill="#100d20" opacity="0.6"/>
+ <!-- route path -->
+ <path d="M120 470 C 200 450, 330 440, 300 400 S 220 360, 256 330" fill="none" stroke="#ffd27a" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22" opacity="0.95"/>
+ <circle cx="120" cy="470" r="13" fill="#ffd27a" stroke="#221d33" stroke-width="4"/>
+ <!-- crystal arrow -->
+ <g transform="translate(256 262)">
+  <path d="M0 -62 L34 -10 L12 -10 L12 40 L-12 40 L-12 -10 L-34 -10 Z" fill="#5ee6d4" opacity="0.6" filter="url(#soft)"/>
+  <path d="M0 -62 L34 -10 L12 -10 L12 40 L-12 40 L-12 -10 L-34 -10 Z" fill="url(#crys)" stroke="#0b3d45" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M0 -62 L0 40 M-34 -10 L0 -30 L34 -10" stroke="#e6fffb" stroke-width="2" opacity="0.7" fill="none"/>
+ </g>
+ </g>
+</svg>
