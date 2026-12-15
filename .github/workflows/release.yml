@@ -1,0 +1,26 @@
+# Packages the addon and uploads it to CurseForge whenever a version tag
+# (for example 0.1.0-dev56) is pushed. Uses the BigWigs packager, which reads
+# the game version from the TOC (Interface 16001 = WoW: Forever).
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package and upload to CurseForge
+        uses: BigWigsMods/packager@v2

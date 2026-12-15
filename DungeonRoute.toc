@@ -3,6 +3,7 @@
 ## Notes: Step-by-step dungeon quest leveling route for WoW: Forever, with an arrow to the next step (TomTom optional).
 ## Author: Hultman
 ## Version: 0.1.0-dev55
+## X-Curse-Project-ID: 1877235
 ## SavedVariables: DungeonRouteDB
 ## SavedVariablesPerCharacter: DungeonRouteCharDB
 ## OptionalDeps: TomTom
