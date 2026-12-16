@@ -1,7 +1,9 @@
-Dungeon Route - WoW: Forever
-============================
+CrawlXP - dungeon leveling for WoW: Forever
+===========================================
 
-Level by running dungeons instead of questing all over the world. Dungeon Route gives you a step-by-step
+(Formerly Dungeon Route.)
+
+Level by running dungeons instead of questing all over the world. CrawlXP gives you a step-by-step
 route from level 1 to 60 for your faction, race and class: pick up a dungeon's quests and the quest chains
 that lead to them, go in, hand them in, and on to the next dungeon. Steps tick off by themselves when you
 accept, finish or hand in quests.
@@ -17,7 +19,7 @@ How it goes
   lead to dungeon quests, done as soon as you can do them ("Sunken Temple: prep quests").
 - Class quests for your class are part of the route.
 - When the next dungeon is still too high for you, the route says to repeat a dungeon: the one that gives
-  you the most XP per hour, from your own runs (see /dr runs). Before you have runs it guesses from the
+  you the most XP per hour, from your own runs (see /cxp runs). Before you have runs it guesses from the
   mobs' levels, on the careful side.
 - "Go to <dungeon>" only comes once every quest for it is in your log. Quests you can only pick up after
   handing in an earlier part come after the run; the route comes back for them.
@@ -37,7 +39,7 @@ Status: opens a box with a line for a group leader, like "Hi! Level 30 Retributi
 4 Razorfen Kraul quests." Press Ctrl+C, then Ctrl+V in a whisper and Enter. The addon never sends anything.
 
 Group: in a party at a dungeon stop, a short Group section shows who is missing that dungeon's quests
-("Anna: missing 2", hover for the names). Only members who also run Dungeon Route can answer.
+("Anna: missing 2", hover for the names). Only members who also run CrawlXP can answer.
 
 The arrow points at the step, at a flight master, boat or zeppelin when that is faster, and through known
 passages between zones (it learns the ones you walk through). It only points; you steer.
@@ -46,16 +48,16 @@ Minimap button: left-click shows or hides the window, right-click opens the sett
 
 Settings
 --------
-Esc > Options > AddOns > Dungeon Route, or /dr settings, or right-click the minimap button.
+Esc > Options > AddOns > CrawlXP, or /cxp settings, or right-click the minimap button.
 Skip class quests, dungeon quests only, your role for the status line, PvP realm notes, window and arrow
 options. On a PvP realm, steps in contested zones say so.
 
 Commands
 --------
-/dr - show or hide the window          /dr settings - the settings page
-/dr route - the route list             /dr runs - XP per dungeon run (/dr runs clear)
-/dr status, /dr copy - the status line /dr bug - report a bug
-/dr help - all commands
+/cxp - show or hide the window            /cxp settings - the settings page
+/cxp route - the route list               /cxp runs - XP per dungeon run (/cxp runs clear)
+/cxp status, /cxp copy - the status line  /cxp bug - report a bug
+/cxp help - all commands (the old /dr still works)
 
 Good to know
 ------------
@@ -64,7 +66,7 @@ Good to know
 - Left out of 40-60: raid quests, the Upper Blackrock Spire key, level 60 gear chains, Scholomance.
 - Quest data comes from player recordings (QuestieDB) and XP and times are estimates, so some steps may be
   off. Done moves past a step. Found a bug? Right-click the minimap button, press "Report a bug" (or
-  type /dr bug), write what happened and copy the report to GitHub or the CurseForge comments.
+  type /cxp bug), write what happened and copy the report to GitHub or the CurseForge comments.
 - The quest log holds 20 quests. Big dungeons (Blackrock Depths) need most of it; the window warns you.
 
 Credits and license

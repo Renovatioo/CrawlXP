@@ -21,7 +21,7 @@ local activeRun          -- {name=, start=, xp=, level=} while inside a dungeon
 local lastXP, lastMax, lastLevel
 
 local function msg(text)
-  DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00Dungeon Route:|r " .. tostring(text))
+  DEFAULT_CHAT_FRAME:AddMessage("|cffffcc00CrawlXP:|r " .. tostring(text))
 end
 
 -- short feedback for button presses: shown briefly in the middle of the screen (like the game's
@@ -30,7 +30,7 @@ end
 local lastNotice, lastNoticeAt
 local function notice(text)
   if UIErrorsFrame and UIErrorsFrame.AddMessage then
-    UIErrorsFrame:AddMessage("Dungeon Route: " .. tostring(text), 1, 0.82, 0)
+    UIErrorsFrame:AddMessage("CrawlXP: " .. tostring(text), 1, 0.82, 0)
     return
   end
   local now = GetTime and GetTime() or 0
@@ -848,15 +848,15 @@ arrowShine:SetAllPoints()
 -- dev32/dev33: a 3D crystal-glass arrow pre-rendered at 64 angles (8x8 sheet of 128px cells): body we tint + untinted shine,
 -- outline and shadow. The flat Arrow.tga is the fallback.
 local SHEET_N, SHEET_COLS = 64, 8
-local arrowSheet = arrowTex:SetTexture("Interface\\AddOns\\DungeonRoute\\ArrowSheet") ~= false
-  and arrowShine:SetTexture("Interface\\AddOns\\DungeonRoute\\ArrowSheetShine") ~= false
+local arrowSheet = arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowSheet") ~= false
+  and arrowShine:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowSheetShine") ~= false
 if arrowSheet then
   arrowTex:SetTexCoord(0, 1 / SHEET_COLS, 0, 1 / SHEET_COLS)
   arrowShine:SetTexCoord(0, 1 / SHEET_COLS, 0, 1 / SHEET_COLS)
-elseif arrowTex:SetTexture("Interface\\AddOns\\DungeonRoute\\Arrow") == false then
+elseif arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\Arrow") == false then
   arrowTex:SetTexture("Interface\\Minimap\\MinimapArrow")
   arrowShine:Hide()
-elseif arrowShine:SetTexture("Interface\\AddOns\\DungeonRoute\\ArrowShine") == false then
+elseif arrowShine:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowShine") == false then
   arrowShine:Hide()
 end
 arrowShine.ok = arrowShine:IsShown()
@@ -1225,7 +1225,7 @@ local function SetWaypoint(r)
   if db.useTomTom and TomTom and TomTom.AddWaypoint then
     if tomtomUid and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid) end
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, p.m, x, y,
-      { title = title, persistent = false, minimap = true, world = true, crazy = true, from = "Dungeon Route" })
+      { title = title, persistent = false, minimap = true, world = true, crazy = true, from = "CrawlXP" })
     if ok then tomtomUid = uid end
   end
   if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
@@ -1479,7 +1479,7 @@ end
 
 local mainHeader = MakeHeader(true)
 mainHeader:SetPoint("TOPLEFT", ui, "TOPLEFT", 0, 0)
-mainHeader.text:SetText("Dungeon Route")
+mainHeader.text:SetText("CrawlXP")
 
 local headerPool, usedHeaders = {}, 0
 local function GetHeader()
@@ -1948,7 +1948,7 @@ skipBtn:ClearAllPoints()
 skipBtn:SetPoint("BOTTOMRIGHT", -10, 10)
 skipBtn:Hide()
 ns.setBtn = Button("Settings", 0, 80, function() if ns.OpenSettings then ns.OpenSettings() end end,
-  "Dungeon Route settings: your role, class quests, dungeon quests only, the window and the arrow", list)
+  "CrawlXP settings: your role, class quests, dungeon quests only, the window and the arrow", list)
 ns.setBtn:ClearAllPoints()
 ns.setBtn:SetPoint("BOTTOM", -10, 10)
 
@@ -2191,7 +2191,7 @@ local function FillList()
       row.shade:Hide()
     elseif cell then
       local col, rw = cell % 2, math.floor(cell / 2)
-      row.art:SetTexture("Interface\\AddOns\\DungeonRoute\\RouteArt")
+      row.art:SetTexture("Interface\\AddOns\\CrawlXP\\RouteArt")
       row.art:SetTexCoord(col * 0.5, col * 0.5 + 396 / 1024, rw * 60 / 1024, (rw + 1) * 60 / 1024)
       row.art:Show()
       row.shade:Hide()
@@ -2308,7 +2308,7 @@ do
   rb:SetScript("OnClick", function() if ReloadUI then ReloadUI() end end)
   rb:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Reload the UI (same as /reload). Do this after a new Dungeon Route version is installed.", 1, 1, 1, 1, true)
+    GameTooltip:SetText("Reload the UI (same as /reload). Do this after a new CrawlXP version is installed.", 1, 1, 1, 1, true)
     GameTooltip:Show()
   end)
   rb:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -3142,7 +3142,7 @@ function Refresh()
     else
       line = "No dungeon quests left for your level."
     end
-    Layout({ { key = "step", title = "Dungeon Route", entries = { { title = line,
+    Layout({ { key = "step", title = "CrawlXP", entries = { { title = line,
       lines = { sub } } } } })
   else
     local r = route[current]
@@ -3212,9 +3212,11 @@ DR:RegisterEvent("ADDON_LOADED")
 DR:RegisterEvent("PLAYER_LOGIN")
 DR:SetScript("OnEvent", function(self, event, arg1)
   if event == "ADDON_LOADED" and arg1 == ADDON then
-    DungeonRouteDB = DungeonRouteDB or {}
-    DungeonRouteCharDB = DungeonRouteCharDB or {}
-    db, cdb = DungeonRouteDB, DungeonRouteCharDB
+    -- dev77: own saved-variable names since the rename (an old Dungeon Route copy can't share them)
+    CrawlXPDB = CrawlXPDB or {}
+    CrawlXPCharDB = CrawlXPCharDB or {}
+    db, cdb = CrawlXPDB, CrawlXPCharDB
+    if ns.OldCopyCheck then ns.OldCopyCheck() end
     cdb.done = cdb.done or {}
     cdb.stack = cdb.stack or {}
     cdb.turnedIn = cdb.turnedIn or {}
@@ -3314,7 +3316,7 @@ DR:SetScript("OnEvent", function(self, event, arg1)
     Soon()
     if not cdb.greeted then
       cdb.greeted = true
-      msg("loaded. Type /dr to show or hide, /dr help for commands. Already past the starting zones? Route > Skip starting zone.")
+      msg("loaded. Type /cxp to show or hide, /cxp help for commands. Already past the starting zones? Route > Skip starting zone.")
     end
   elseif event == "PLAYER_XP_UPDATE" then
     TrackXP()
@@ -3344,11 +3346,11 @@ end)
 ----------------------------------------------------------------------
 local function BugLine()
   local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  local ver = meta and meta("DungeonRoute", "Version") or "?"
+  local ver = meta and meta("CrawlXP", "Version") or "?"
   local lvl = UnitLevel("player") or 0
   local xp, xpMax = UnitXP and UnitXP("player") or 0, UnitXPMax and UnitXPMax("player") or 0
   local parts = {
-    "Dungeon Route " .. ver,
+    "CrawlXP " .. ver,
     (UnitFactionGroup("player") or "?") .. " " .. (select(2, UnitRace("player")) or "?") .. " " .. (playerClass or "?"),
     string.format("level %.2f", lvl + ((xpMax and xpMax > 0) and xp / xpMax or 0)),
   }
@@ -3380,7 +3382,7 @@ function ns.BugReport()
   if ns.OpenBugBox then ns.OpenBugBox() return end   -- dev76: the report window
   if StaticPopupDialogs and StaticPopup_Show then
     StaticPopupDialogs.DUNGEONROUTE_BUG = StaticPopupDialogs.DUNGEONROUTE_BUG or {
-      text = "Dungeon Route: press Ctrl+C to copy this, then paste it into your bug report.",
+      text = "CrawlXP: press Ctrl+C to copy this, then paste it into your bug report.",
       button1 = OKAY or "OK", hasEditBox = 1, editBoxWidth = 420, timeout = 0, whileDead = 1, hideOnEscape = 1,
       OnShow = function(self, data)
         local eb = self.editBox or self.EditBox or (self.GetEditBox and self:GetEditBox())
@@ -3396,8 +3398,10 @@ end
 ----------------------------------------------------------------------
 -- Slash commands
 ----------------------------------------------------------------------
-SLASH_DUNGEONROUTE1 = "/dr"
-SLASH_DUNGEONROUTE2 = "/dungeonroute"
+SLASH_DUNGEONROUTE1 = "/cxp"
+SLASH_DUNGEONROUTE2 = "/crawlxp"
+SLASH_DUNGEONROUTE3 = "/dr"   -- the old name (Dungeon Route) keeps working
+SLASH_DUNGEONROUTE4 = "/dungeonroute"
 SlashCmdList.DUNGEONROUTE = function(input)
   local cmd = (input or ""):lower():match("^%s*(%S*)")
   if cmd == "" then
@@ -3452,7 +3456,7 @@ SlashCmdList.DUNGEONROUTE = function(input)
   elseif cmd == "tracker" then
     db.keepBlizzTracker = not db.keepBlizzTracker
     UpdateBlizzTracker()
-    msg(db.keepBlizzTracker and "showing the game's own quest tracker too." or "hiding the game's quest tracker while Dungeon Route is shown.")
+    msg(db.keepBlizzTracker and "showing the game's own quest tracker too." or "hiding the game's quest tracker while CrawlXP is shown.")
   elseif cmd == "lock" then
     db.locked = not db.locked
     msg(db.locked and "window locked." or "window unlocked. Drag a header bar to move it.")
@@ -3482,7 +3486,7 @@ SlashCmdList.DUNGEONROUTE = function(input)
     local arg = input:lower():match("^%s*role%s+(%a+)") or ""
     if ROLE_NAMES[arg] then cdb.role = arg elseif arg == "auto" then cdb.role = nil end
     msg("Role in your status: " .. (ns.RoleName(ns.SpecName()) or "none") .. (cdb.role and " (set by you)" or " (from the game)")
-      .. ". /dr role tank, healer, dps or auto.")
+      .. ". /cxp role tank, healer, dps or auto.")
     Refresh()
   elseif cmd == "spec" then
     for _, l in ipairs(ns.SpecDebug()) do msg(l) end
@@ -3495,7 +3499,7 @@ SlashCmdList.DUNGEONROUTE = function(input)
     msg(string.format("PvP realm notes on %s: %s.", PVP.RealmKey(),
       v == "on" and "on (set by hand)" or v == "off" and "off (set by hand)" or v == true and "on (seen in game)"
       or v == false and "off (seen in game)" or "not known yet (seen the first time you enter a contested zone)"))
-    msg("/dr pvp on, /dr pvp off, or /dr pvp auto to let the game tell.")
+    msg("/cxp pvp on, /cxp pvp off, or /cxp pvp auto to let the game tell.")
     Refresh()
   elseif cmd == "runs" and input:lower():find("clear") then
     db.runs = {}
@@ -3516,30 +3520,30 @@ SlashCmdList.DUNGEONROUTE = function(input)
         msg(string.format("%s: %d runs, average %d XP in %d min (%d XP/hour)%s", name, n, sum / n,
           mins / n, mins > 0 and sum / mins * 60 or 0, cut > 0 and string.format("; %d cut-short run%s ignored", cut, cut > 1 and "s" or "") or ""))
       else
-        msg(string.format("%s: %d cut-short run%s only (ignored). /dr runs clear removes them.", name, cut, cut > 1 and "s" or ""))
+        msg(string.format("%s: %d cut-short run%s only (ignored). /cxp runs clear removes them.", name, cut, cut > 1 and "s" or ""))
       end
     end
   else
-    msg("/dr settings - the settings page (also in the game's AddOns options, or right-click the minimap button)")
-    msg("/dr bug - a line to copy into a bug report (version, race, class, level, step)")
-    msg("/dr runs - XP you got per dungeon run (/dr runs clear wipes them)")
-    msg("/dr pvp on|off|auto - PvP realm notes for steps in contested zones")
-    msg("/dr status - put your status (level, spec, class, role, dungeon quests) in a whisper to the leader")
-    msg("/dr role tank|healer|dps|auto - the role your status says")
-    msg("/dr copy (or the Status button) - your status in a box to copy with Ctrl+C")
-    msg("/dr arrow - show or hide the arrow")
-    msg("/dr compact - show only the current step, without the list")
-    msg("/dr tracker - also show the game's own quest tracker")
-    msg("/dr lock - lock or unlock the window; /dr move - put it back at the tracker's spot")
-    msg("/dr tomtom - also use TomTom's arrow")
-    msg("/dr - show or hide the window")
-    msg("/dr list - list the steps of the current dungeon")
-    msg("/dr route - open the route list to jump to any part of the route")
-    msg("/dr skipstart - skip the starting-zone questing (about 1-12); dungeon quests are kept")
-    msg("/dr travel - which flight paths the arrow knows, and why it picked its way")
-    msg("/dr back - undo the last jump or step marked done")
-    msg("/dr all - also show dungeons below your level")
-    msg("/dr reset - clear steps you marked done or skipped")
+    msg("/cxp settings - the settings page (also in the game's AddOns options, or right-click the minimap button)")
+    msg("/cxp bug - a line to copy into a bug report (version, race, class, level, step)")
+    msg("/cxp runs - XP you got per dungeon run (/cxp runs clear wipes them)")
+    msg("/cxp pvp on|off|auto - PvP realm notes for steps in contested zones")
+    msg("/cxp status - put your status (level, spec, class, role, dungeon quests) in a whisper to the leader")
+    msg("/cxp role tank|healer|dps|auto - the role your status says")
+    msg("/cxp copy (or the Status button) - your status in a box to copy with Ctrl+C")
+    msg("/cxp arrow - show or hide the arrow")
+    msg("/cxp compact - show only the current step, without the list")
+    msg("/cxp tracker - also show the game's own quest tracker")
+    msg("/cxp lock - lock or unlock the window; /cxp move - put it back at the tracker's spot")
+    msg("/cxp tomtom - also use TomTom's arrow")
+    msg("/cxp - show or hide the window")
+    msg("/cxp list - list the steps of the current dungeon")
+    msg("/cxp route - open the route list to jump to any part of the route")
+    msg("/cxp skipstart - skip the starting-zone questing (about 1-12); dungeon quests are kept")
+    msg("/cxp travel - which flight paths the arrow knows, and why it picked its way")
+    msg("/cxp back - undo the last jump or step marked done")
+    msg("/cxp all - also show dungeons below your level")
+    msg("/cxp reset - clear steps you marked done or skipped")
   end
 end
 
@@ -3550,11 +3554,11 @@ end
 ----------------------------------------------------------------------
 ns.MakeSettings = function()
   local panel = CreateFrame("Frame", "DungeonRouteSettings", UIParent)
-  panel.name = "Dungeon Route"
+  panel.name = "CrawlXP"
   panel:Hide()
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("Dungeon Route")
+  title:SetText("CrawlXP")
   local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   sub:SetText("* = this character only. Everything else is for all your characters.")
@@ -3674,7 +3678,7 @@ ns.MakeSettings = function()
   -- register in the game's options
   local category
   if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-    local ok, c = pcall(Settings.RegisterCanvasLayoutCategory, panel, "Dungeon Route")
+    local ok, c = pcall(Settings.RegisterCanvasLayoutCategory, panel, "CrawlXP")
     if ok and c then category = c; pcall(Settings.RegisterAddOnCategory, c) end
   elseif InterfaceOptions_AddCategory then
     pcall(InterfaceOptions_AddCategory, panel)
@@ -3762,9 +3766,9 @@ ns.MakeCopyBox()
 -- more reports. Addons can't open web pages or write the clipboard, so: the player writes what happened, presses
 -- "Copy report" (their text + BugLine, selected), Ctrl+C, then pastes it on GitHub or CurseForge. The link sits in
 -- its own box to copy as well.
-ns.BUG_URL = "github.com/Renovatioo/DungeonRoute/issues"
+ns.BUG_URL = "github.com/Renovatioo/CrawlXP/issues"
 ns.MakeBugBox = function()
-  local MARK = "\n\n-- Dungeon Route info --\n"
+  local MARK = "\n\n-- CrawlXP info --\n"
   local f = CreateFrame("Frame", "DungeonRouteBugBox", UIParent)
   f:SetSize(500, 330)
   f:SetPoint("CENTER", 0, 60)
@@ -3899,6 +3903,25 @@ ns.MakeBugBox = function()
 end
 ns.MakeBugBox()
 
+-- dev77: renamed from Dungeon Route. If the old DungeonRoute folder is still installed and turned on (an update
+-- that didn't remove it, or a copy put in by hand), turn it off for the next reload and say so once: two copies
+-- would fight over the same window and commands.
+ns.OldCopyCheck = function()
+  local A = C_AddOns or {}
+  local info = A.GetAddOnInfo or GetAddOnInfo
+  local disable = A.DisableAddOn or DisableAddOn
+  local loaded = A.IsAddOnLoaded or IsAddOnLoaded
+  if not info then return end
+  local ok, name, _, _, loadable, reason = pcall(info, "DungeonRoute")
+  if not ok or not name or reason == "MISSING" then return end   -- not installed
+  if reason == "DISABLED" and not (loaded and loaded("DungeonRoute")) then return end
+  if disable then pcall(disable, "DungeonRoute") end
+  C_Timer.After(5, function()
+    msg("Dungeon Route is now called CrawlXP. The old DungeonRoute addon is still installed: it is turned off now, "
+      .. "type /reload. You can delete the DungeonRoute folder in Interface\\AddOns.")
+  end)
+end
+
 -- dev68 (user): a minimap button like other addons have. Our own simple one (no library): a round button on the
 -- minimap's edge with the game's tracking border; left-click shows or hides the window, right-click opens the
 -- settings, drag moves it around the edge (angle saved in db.minimapAngle).
@@ -3952,7 +3975,7 @@ ns.MakeMinimapButton = function()
   end)
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Dungeon Route", 1, 0.82, 0)
+    GameTooltip:SetText("CrawlXP", 1, 0.82, 0)
     GameTooltip:AddLine("Left-click: show or hide the window", 1, 1, 1)
     GameTooltip:AddLine("Right-click: settings and bug report", 1, 1, 1)
     GameTooltip:AddLine("Drag: move around the minimap", 0.7, 0.7, 0.7)
@@ -4136,8 +4159,8 @@ ns.MakeParty = function()
       entries[#entries + 1] = { title = "|cff00ff00" .. table.concat(haveAll, ", ") .. ": all quests|r", lines = {}, small = true }
     end
     if #noAddon > 0 then
-      entries[#entries + 1] = { title = "|cffaaaaaa" .. table.concat(noAddon, ", ") .. ": no Dungeon Route|r", lines = {}, small = true,
-        tip = "The game doesn't show other players' quest logs, so only members who also run Dungeon Route can answer." }
+      entries[#entries + 1] = { title = "|cffaaaaaa" .. table.concat(noAddon, ", ") .. ": no CrawlXP|r", lines = {}, small = true,
+        tip = "The game doesn't show other players' quest logs, so only members who also run CrawlXP can answer." }
     end
     if #entries == 0 then entries[1] = { title = "|cffaaaaaaAsking your group...|r", lines = {}, small = true } end
     return { key = "party", title = "Group: " .. key, info = string.format("|cffaaaaaa%d|r", #members), entries = entries }

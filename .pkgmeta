@@ -1,4 +1,4 @@
-package-as: DungeonRoute
+package-as: CrawlXP
 
 ignore:
   - art

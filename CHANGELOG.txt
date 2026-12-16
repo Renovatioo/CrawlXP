@@ -1,5 +1,10 @@
-Dungeon Route - change log
-==========================
+CrawlXP - change log (formerly Dungeon Route)
+=============================================
+
+0.3.0: Dungeon Route is now called CrawlXP (several other addons were called Dungeon Route). The folder is
+CrawlXP and the commands are /cxp (the old /dr still works). Progress from Dungeon Route doesn't carry over by
+itself; the route finds your place from your quests and level. If the old addon is still installed, CrawlXP turns
+it off and asks for a /reload; you can then delete the DungeonRoute folder.
 
 0.2.1: first full release of the 0.2 line (same as 0.2.0, now the main download). New: a "Report a bug"
 button at the top right of the settings (right-click the minimap button) and /dr bug open a small window: write
@@ -441,3 +446,10 @@ dev76: "Report a bug" button at the top right of the settings (right-click the m
   window: write what went wrong, press "Copy report" (your text plus version, race, class, level, route step and
   map position, selected), Ctrl+C, then paste it as a GitHub issue or a CurseForge comment. The link is in a box
   you can copy too. /dr bug opens the same window. Nothing is sent by the addon.
+
+dev77: renamed to CrawlXP (there were several other addons called Dungeon Route). Folder and toc are now
+  CrawlXP, every text in the game says CrawlXP, the commands are /cxp (or /crawlxp; the old /dr still works),
+  and the bug report link points at github.com/Renovatioo/CrawlXP/issues. Saved data is now CrawlXPDB and
+  CrawlXPCharDB, so someone coming from Dungeon Route starts with an empty route (it finds your place from
+  your quests and level) unless the old saved-variables files are copied over. If the old DungeonRoute addon is
+  still installed and turned on, CrawlXP turns it off and asks for a /reload once.

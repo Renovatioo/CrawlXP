@@ -1,4 +1,4 @@
-# Packages the addon and uploads it to CurseForge whenever a version tag
+# Packages the addon (CrawlXP) and uploads it to CurseForge whenever a version tag
 # (for example 0.1.0-dev56) is pushed. Uses the BigWigs packager, which reads
 # the game version from the TOC (Interface 16001 = WoW: Forever).
 name: Release
