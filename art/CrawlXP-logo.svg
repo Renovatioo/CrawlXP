@@ -1,49 +1,83 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
  <defs>
-  <radialGradient id="bg" cx="50%" cy="40%" r="75%">
-   <stop offset="0" stop-color="#2b2350"/><stop offset="0.6" stop-color="#16122c"/><stop offset="1" stop-color="#0a0816"/>
-  </radialGradient>
-  <radialGradient id="door" cx="50%" cy="70%" r="70%">
-   <stop offset="0" stop-color="#ffd27a"/><stop offset="0.35" stop-color="#e08a2c"/><stop offset="1" stop-color="#3a1608"/>
-  </radialGradient>
-  <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
-   <stop offset="0" stop-color="#9a93ad"/><stop offset="1" stop-color="#4b4560"/>
+  <linearGradient id="gx-bg" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#20182e"/><stop offset="1" stop-color="#0a0810"/>
   </linearGradient>
-  <linearGradient id="crys" x1="0" y1="0" x2="1" y2="1">
-   <stop offset="0" stop-color="#e6fffb"/><stop offset="0.45" stop-color="#5ee6d4"/><stop offset="1" stop-color="#127f8c"/>
+  <radialGradient id="gx-door" cx="50%" cy="85%" r="80%">
+   <stop offset="0" stop-color="#ff9a3c"/><stop offset="0.3" stop-color="#7a2e12"/><stop offset="0.75" stop-color="#1c0d0a"/><stop offset="1" stop-color="#0c0708"/>
+  </radialGradient>
+  <linearGradient id="gx-gold" x1="0" y1="0" x2="0" y2="1">
+   <stop offset="0" stop-color="#fff4c4"/><stop offset="0.3" stop-color="#ffd05a"/><stop offset="0.6" stop-color="#d08a1a"/><stop offset="0.8" stop-color="#ffc94e"/><stop offset="1" stop-color="#7a3d07"/>
   </linearGradient>
-  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
-  <clipPath id="c"><rect width="512" height="512" rx="96"/></clipPath>
-  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+  <linearGradient id="gx-crys" x1="0" y1="0" x2="1" y2="1">
+   <stop offset="0" stop-color="#f2fffd"/><stop offset="0.45" stop-color="#5ef0dc"/><stop offset="1" stop-color="#0b6f80"/>
+  </linearGradient>
+  <filter id="gx-blur24" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="24"/></filter>
+  <filter id="gx-blur8" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>
+  <filter id="gx-shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#000" flood-opacity="0.75"/></filter>
+  <clipPath id="gx-tile"><rect x="16" y="16" width="480" height="480" rx="96"/></clipPath>
  </defs>
- <g clip-path="url(#c)">
- <rect width="512" height="512" rx="96" fill="url(#bg)"/>
- <rect x="10" y="10" width="492" height="492" rx="88" fill="none" stroke="#c9a24a" stroke-width="6" opacity="0.85"/>
- <!-- stars -->
- <g fill="#cfc6ff" opacity="0.7"><circle cx="90" cy="96" r="2.5"/><circle cx="410" cy="120" r="2"/><circle cx="430" cy="70" r="3"/><circle cx="70" cy="190" r="2"/><circle cx="130" cy="60" r="1.8"/></g>
- <!-- door glow -->
- <ellipse cx="256" cy="250" rx="120" ry="130" fill="#ff9d3a" opacity="0.35" filter="url(#glow)"/>
- <!-- archway stones -->
- <path d="M136 330 V210 A120 120 0 0 1 376 210 V330 H326 V215 A70 70 0 0 0 186 215 V330 Z" fill="url(#stone)" stroke="#221d33" stroke-width="5" stroke-linejoin="round"/>
- <g stroke="#221d33" stroke-width="4" fill="none">
-  <path d="M136 270 H186 M326 270 H376 M136 230 H186 M326 230 H376"/>
-  <path d="M152 150 L195 180 M360 150 L317 180 M200 108 L222 155 M312 108 L290 155 M256 92 V145"/>
+
+ <rect x="16" y="16" width="480" height="480" rx="96" fill="url(#gx-bg)"/>
+ <g clip-path="url(#gx-tile)">
+  <!-- dark doorway behind the letters -->
+  <path d="M136 496 V230 A120 120 0 0 1 376 230 V496 Z" fill="url(#gx-door)"/>
+  <path d="M136 496 V230 A120 120 0 0 1 376 230 V496" fill="none" stroke="#3a3346" stroke-width="14"/>
+  <path d="M120 496 V230 A136 136 0 0 1 392 230 V496" fill="none" stroke="#5b5268" stroke-width="6" opacity="0.7"/>
+  <ellipse cx="256" cy="470" rx="170" ry="70" fill="#ff8a2a" opacity="0.35" filter="url(#gx-blur24)"/>
+  <!-- tiny stars -->
+  <g fill="#fff3c8">
+   <circle cx="58" cy="66" r="1.5" opacity="0.72"/>
+   <circle cx="148" cy="43" r="1.5" opacity="0.67"/>
+   <circle cx="225" cy="87" r="2.6" opacity="0.51"/>
+   <circle cx="297" cy="42" r="2.2" opacity="0.65"/>
+   <circle cx="358" cy="79" r="1.8" opacity="0.52"/>
+   <circle cx="465" cy="58" r="1.7" opacity="0.74"/>
+   <circle cx="454" cy="180" r="1.5" opacity="0.48"/>
+   <circle cx="36" cy="152" r="1.8" opacity="0.74"/>
+   <circle cx="95" cy="106" r="2.4" opacity="0.57"/>
+   <circle cx="31" cy="250" r="2.4" opacity="0.59"/>
+   <circle cx="476" cy="255" r="2.5" opacity="0.53"/>
+   <circle cx="58" cy="324" r="2.5" opacity="0.74"/>
+   <circle cx="473" cy="340" r="2.2" opacity="0.74"/>
+   <circle cx="185" cy="64" r="2.1" opacity="0.78"/>
+   <circle cx="395" cy="32" r="2.8" opacity="0.86"/>
+   <circle cx="327" cy="127" r="1.4" opacity="0.68"/>
+   <path transform="translate(114 205) scale(0.29)" d="M0 -22 L5 -5 L22 0 L5 5 L0 22 L-5 5 L-22 0 L-5 -5 Z" opacity="0.74"/>
+   <circle cx="443" cy="419" r="1.5" opacity="0.67"/>
+   <circle cx="41" cy="465" r="2.6" opacity="0.59"/>
+   <circle cx="479" cy="468" r="2.7" opacity="0.53"/>
+   <path transform="translate(256 27) scale(0.25)" d="M0 -22 L5 -5 L22 0 L5 5 L0 22 L-5 5 L-22 0 L-5 -5 Z" opacity="0.88"/>
+   <circle cx="73" cy="34" r="1.9" opacity="0.73"/>
+  </g>
  </g>
- <!-- keystone -->
- <path d="M236 86 H276 L270 148 H242 Z" fill="#c9a24a" stroke="#221d33" stroke-width="5" stroke-linejoin="round"/>
- <!-- doorway -->
- <path d="M186 330 V215 A70 70 0 0 1 326 215 V330 Z" fill="url(#door)"/>
- <!-- ground -->
- <path d="M60 330 H452" stroke="#221d33" stroke-width="6"/>
- <path d="M40 336 Q256 316 472 336 L472 512 L40 512 Z" fill="#100d20" opacity="0.6"/>
- <!-- route path -->
- <path d="M120 470 C 200 450, 330 440, 300 400 S 220 360, 256 330" fill="none" stroke="#ffd27a" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 22" opacity="0.95"/>
- <circle cx="120" cy="470" r="13" fill="#ffd27a" stroke="#221d33" stroke-width="4"/>
- <!-- crystal arrow -->
- <g transform="translate(256 262)">
-  <path d="M0 -62 L34 -10 L12 -10 L12 40 L-12 40 L-12 -10 L-34 -10 Z" fill="#5ee6d4" opacity="0.6" filter="url(#soft)"/>
-  <path d="M0 -62 L34 -10 L12 -10 L12 40 L-12 40 L-12 -10 L-34 -10 Z" fill="url(#crys)" stroke="#0b3d45" stroke-width="4" stroke-linejoin="round"/>
-  <path d="M0 -62 L0 40 M-34 -10 L0 -30 L34 -10" stroke="#e6fffb" stroke-width="2" opacity="0.7" fill="none"/>
+
+ <!-- glow behind the letters -->
+ <g opacity="0.55" filter="url(#gx-blur24)" fill="#ffb347">
+  <rect x="70" y="150" width="372" height="210" rx="30"/>
  </g>
+
+ <!-- X: one gold stroke, the other is the crystal arrow -->
+ <g filter="url(#gx-shadow)">
+  <path d="M70 372 L198 150 H250 L122 372 Z" fill="url(#gx-gold)" stroke="#4a2203" stroke-width="7" stroke-linejoin="round"/>
+ </g>
+ <path d="M84 156 L214 356 L234 334 L238 392 L180 384 L200 368 L70 168 Z" fill="#5ef0dc" opacity="0.55" filter="url(#gx-blur8)"/>
+ <g filter="url(#gx-shadow)">
+  <path d="M76 150 H128 L214 290 L240 270 L250 382 L148 352 L176 334 Z" fill="url(#gx-crys)" stroke="#063a44" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M92 160 L178 300" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+ </g>
+
+ <!-- P -->
+ <g filter="url(#gx-shadow)">
+  <path d="M290 150 H372 C424 150 446 184 446 220 C446 258 422 292 372 292 H344 V372 H290 Z M344 196 V246 H368 C384 246 392 236 392 221 C392 206 384 196 368 196 Z"
+        fill="url(#gx-gold)" fill-rule="evenodd" stroke="#4a2203" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M302 164 V360" stroke="#fffbe6" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+ </g>
+
+ <!-- small sparkles -->
+ <g fill="#fff3c8">
+  <path transform="translate(420 112)" d="M0 -22 L5 -5 L22 0 L5 5 L0 22 L-5 5 L-22 0 L-5 -5 Z"/>
+  <path transform="translate(458 300) scale(0.45)" d="M0 -22 L5 -5 L22 0 L5 5 L0 22 L-5 5 L-22 0 L-5 -5 Z"/>
+  <path transform="translate(98 420) scale(0.6)" d="M0 -22 L5 -5 L22 0 L5 5 L0 22 L-5 5 L-22 0 L-5 -5 Z"/>
  </g>
 </svg>
