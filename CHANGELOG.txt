@@ -1,6 +1,12 @@
 CrawlXP - change log (formerly Dungeon Route)
 =============================================
 
+0.4.1: Bosses and drops: in the route list, "Bosses" on a dungeon shows each boss with its portrait and the
+items it can drop (hover for the tooltip, shift-click for a chat link). Loot data from forever-db (GPL-3.0),
+refreshed with every release. Once a quest is in your log, the arrow now follows the game's own quest marker
+(objective area, then the turn-in); CrawlXP's own spots are only used to pick quests up. Click a quest or a
+coming step in the window and the arrow follows it until it is done; shift-click opens the map.
+
 0.4.0: CrawlXP gets its own look: a dark purple window with gold and turquoise, new step icons, buttons, fonts
 (DM Sans and Archivo Black) and a new minimap icon. You can drag the bottom-left corner to make the window wider
 or taller and scroll in it (right-click the corner to reset). New settings under "Window and arrow": how

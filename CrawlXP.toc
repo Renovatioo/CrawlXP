@@ -2,7 +2,7 @@
 ## Title: CrawlXP
 ## Notes: Dungeon leveling for WoW: Forever. A step-by-step route from 1 to 60 through dungeons and their quests, with an arrow to the next step (formerly Dungeon Route; TomTom optional).
 ## Author: Hultman
-## Version: 0.4.0
+## Version: 0.4.1
 ## X-Curse-Project-ID: 1877235
 ## SavedVariables: CrawlXPDB
 ## SavedVariablesPerCharacter: CrawlXPCharDB
@@ -21,4 +21,5 @@ Data_Scourge.lua
 RouteArt.lua
 TravelData.lua
 Skin.lua
+Data_Loot.lua
 Core.lua

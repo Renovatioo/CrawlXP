@@ -1200,8 +1200,91 @@ end
 ----------------------------------------------------------------------
 -- Waypoint: our own arrow, the game's map pin, and TomTom only if you turn it on
 ----------------------------------------------------------------------
+-- dev82: point our arrow, the game's map pin and (if on) TomTom at a place; x, y are 0..1
+function ns.PointAt(m, x, y, title)
+  SetArrowTarget({ m = m, x = x, y = y, title = title })
+  if db.useTomTom and TomTom and TomTom.AddWaypoint then
+    if tomtomUid and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid) end
+    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, m, x, y,
+      { title = title, persistent = false, minimap = true, world = true, crazy = true, from = "CrawlXP" })
+    if ok then tomtomUid = uid end
+  end
+  if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
+    pcall(function()
+      C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(m, x, y))
+      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+        C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+      end
+    end)
+  end
+end
+
+-- dev82 (user): "when you pick up the quest, the game itself has the quest log and markers on it, can't we just use
+-- those... the only time we need our own coordinates is where we pick up the quest." For a quest in your log the
+-- arrow asks the game where its marker is (objective area, or the turn-in once done); our own spot is only the
+-- fallback, and is still used for picking quests up. All calls are guarded: what this client offers is checked.
+function ns.GamePoint(id)
+  if not id then return nil end
+  local QL = C_QuestLog
+  -- 1) the map the game puts the quest's marker on, and the marker there
+  local qm
+  if GetQuestUiMapID then
+    local ok, m = pcall(GetQuestUiMapID, id)
+    if ok and m and m > 0 then qm = m end
+  end
+  local function onMap(m)
+    if not (QL and QL.GetQuestsOnMap and m) then return nil end
+    local ok, list = pcall(QL.GetQuestsOnMap, m)
+    if ok and type(list) == "table" then
+      for _, q in ipairs(list) do
+        if q.questID == id and q.x and q.y and (q.x > 0 or q.y > 0) then return q.x, q.y end
+      end
+    end
+  end
+  if qm then
+    local x, y = onMap(qm)
+    if x then return qm, x, y, "map" end
+  end
+  -- 2) the map you are on, then the zone it belongs to (a cave or a town inside a zone)
+  local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local m, hops = here, 0
+  while m and hops < 3 do
+    local x, y = onMap(m)
+    if x then return m, x, y, "here" end
+    local info = C_Map.GetMapInfo and C_Map.GetMapInfo(m)
+    m = info and info.mapType and info.mapType > 3 and info.parentMapID or nil
+    hops = hops + 1
+  end
+  -- 3) the older call, relative to the map you are on
+  if QuestPOIGetIconInfo and here then
+    local ok, _, x, y = pcall(QuestPOIGetIconInfo, id)
+    if ok and x and y and (x > 0 or y > 0) then return here, x, y, "poi" end
+  end
+  -- 4) the next stop on the way, when the quest is somewhere else (a boat or a portal first)
+  if QL and QL.GetNextWaypoint then
+    local ok, wm, x, y = pcall(QL.GetNextWaypoint, id)
+    if ok and wm and x and y and (x > 0 or y > 0) then return wm, x, y, "next" end
+  end
+  return nil
+end
+
+-- the game's marker for a do/turn-in step whose quest is in your log (nil: use our own spot)
+function ns.StepGamePoint(r)
+  local k = r and r.s and r.s.k
+  if (k ~= "do" and k ~= "turnin") or not r.s.ids then return nil end
+  for _, id in ipairs(r.s.ids) do
+    if LogIndex(id) and not TurnedIn(id) then
+      local m, x, y, how = ns.GamePoint(id)
+      if m then return m, x, y, how end
+    end
+  end
+  return nil
+end
+
 local function SetWaypoint(r)
   if not r then SetArrowTarget(nil) return end
+  -- dev82 (user): a quest or step you clicked in the window keeps the arrow until it is done
+  if ns.PinWaypoint and ns.PinWaypoint() then return end
   local p = r.s
   if r.s.k == "grind" then
     if GrindShort(r) == "kill" then
@@ -1214,6 +1297,17 @@ local function SetWaypoint(r)
     end
     p = Pick(r.s)
   end
+  local gm, gx, gy, how = ns.StepGamePoint(r)
+  if gm then
+    local key = r.key .. "|g|" .. gm .. string.format("|%.3f|%.3f", gx, gy)
+    if lastWaypointKey == key then return end
+    lastWaypointKey = key
+    -- a small, silent tally of where the game's markers came from (read from the saved file to check this client)
+    db.poiSrc = db.poiSrc or {}
+    db.poiSrc[how] = (db.poiSrc[how] or 0) + 1
+    ns.PointAt(gm, gx, gy, (StepText(r)))
+    return
+  end
   if not p.m or not p.x then
     -- dev59: a step with no place on the map (a book in your bags): no direction, instead of leaving the
     -- arrow on the previous step (user: the arrow still said "Accept: Blueleaf Tubers")
@@ -1223,23 +1317,7 @@ local function SetWaypoint(r)
   local key = r.key .. "|" .. (p.n or "")
   if lastWaypointKey == key then return end
   lastWaypointKey = key
-  local title = (StepText(r))
-  local x, y = p.x / 100, p.y / 100
-  SetArrowTarget({ m = p.m, x = x, y = y, title = title })
-  if db.useTomTom and TomTom and TomTom.AddWaypoint then
-    if tomtomUid and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid) end
-    local ok, uid = pcall(TomTom.AddWaypoint, TomTom, p.m, x, y,
-      { title = title, persistent = false, minimap = true, world = true, crazy = true, from = "CrawlXP" })
-    if ok then tomtomUid = uid end
-  end
-  if C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates then
-    pcall(function()
-      C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(p.m, x, y))
-      if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
-        C_SuperTrack.SetSuperTrackedUserWaypoint(true)
-      end
-    end)
-  end
+  ns.PointAt(p.m, p.x / 100, p.y / 100, (StepText(r)))
 end
 
 ----------------------------------------------------------------------
@@ -1976,7 +2054,7 @@ function ns.ApplyBg()
   local S = ns.Skin
   if not (S and S.SetPanelAlpha and ui.skin) then return end
   S.SetPanelAlpha(ui.skin, db.bgAlpha or 0.9)
-  for _, set in ipairs({ ui.skin, mainHeader and mainHeader.skin, list.skin }) do
+  for _, set in ipairs({ ui.skin, mainHeader and mainHeader.skin, list.skin, ns.lootFrame and ns.lootFrame.skin }) do
     if set then S.SetPanelTint(set, db.bgTint) end
   end
 end
@@ -2006,6 +2084,167 @@ scroll:SetPoint("BOTTOMRIGHT", -28, 36)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(LIST_W - 12, 10)
 scroll:SetScrollChild(content)
+
+-- dev82: the bosses of a dungeon and what each drops, next to the route list. Data: Data_Loot.lua, built from
+-- forever-db (GPL-3.0) by tools/build_loot.py. No drop chances (user: "we skip drop percentages... keep it simple").
+-- Hover an item for the game's tooltip; shift-click puts its link in your chat box (nothing is sent).
+function ns.ShowLoot(place)
+  local S = ns.Skin
+  local f = ns.lootFrame
+  if not f then
+    f = CreateFrame("Frame", "DungeonRouteLoot", UIParent)
+    ns.lootFrame = f
+    f:SetSize(320, 540)
+    f:SetFrameStrata("DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    if UISpecialFrames then table.insert(UISpecialFrames, "DungeonRouteLoot") end
+    if S then
+      f.skin = S.Window(f, 0)
+    else
+      local bg = f:CreateTexture(nil, "BACKGROUND"); bg:SetAllPoints(); bg:SetColorTexture(0.07, 0.05, 0.03, 0.96)
+    end
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.title:SetPoint("TOPLEFT", 14, -12)
+    f.title:SetPoint("RIGHT", -40, 0)
+    f.title:SetJustifyH("LEFT")
+    f.title:SetWordWrap(false)
+    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.sub:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+    f.sub:SetText("What each boss can drop. Hover an item for details.")
+    f.credit = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.credit:SetPoint("BOTTOMLEFT", 14, 10)
+    f.credit:SetText("Loot data: forever-db (GPL-3.0)")
+    if S then
+      S.Font(f.title, "big"); S.Color(f.title, "gold")
+      S.Font(f.sub, "small"); S.Color(f.sub, "sub")
+      S.Font(f.credit, "small"); S.Color(f.credit, "sub")
+      S.CloseButton(f, function() f:Hide() end)
+    else
+      local cb = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+      cb:SetPoint("TOPRIGHT", 2, 2)
+      cb:SetScript("OnClick", function() f:Hide() end)
+    end
+    f.scroll = CreateFrame("ScrollFrame", "DungeonRouteLootScroll", f, "UIPanelScrollFrameTemplate")
+    f.scroll:SetPoint("TOPLEFT", 10, -52)
+    f.scroll:SetPoint("BOTTOMRIGHT", -28, 28)
+    f.content = CreateFrame("Frame", nil, f.scroll)
+    f.content:SetSize(282, 10)
+    f.scroll:SetScrollChild(f.content)
+    f.heads, f.lines = {}, {}
+  end
+  f:ClearAllPoints()
+  if list:IsShown() then f:SetPoint("TOPLEFT", list, "TOPRIGHT", 6, 0) else f:SetPoint("CENTER") end
+  if S and f.skin then S.SetPanelTint(f.skin, db.bgTint) end
+  f.title:SetText(place)
+  local bosses = ns.LOOT and ns.LOOT[place] or {}
+  local y, nh, nl = 0, 0, 0
+  local QC = { [0] = "ff9d9d9d", "ffffffff", "ff1eff00", "ff0070dd", "ffa335ee", "ffff8000", "ffe6cc80" }
+  -- dev82 (user): "a picture of the boss and the name of the boss and then under it all the drops": one card per
+  -- boss with a round portrait (from its model id, Data_Loot.lua's 5th field) and its name, the drops below
+  for _, b in ipairs(bosses) do
+    nh = nh + 1
+    local card = f.heads[nh]
+    if not card then
+      card = CreateFrame("Frame", nil, f.content)
+      card:SetWidth(280)
+      if S then card.skin = S.Panel(card, "card", { corner = 10 }) end
+      card.pic = card:CreateTexture(nil, "ARTWORK")
+      card.pic:SetSize(46, 46)
+      card.pic:SetPoint("TOPLEFT", 8, -7)
+      if card.CreateMaskTexture and card.pic.AddMaskTexture then
+        pcall(function()
+          local m = card:CreateMaskTexture()
+          m:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+          m:SetAllPoints(card.pic)
+          card.pic:AddMaskTexture(m)
+        end)
+      end
+      card.name = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+      card.name:SetPoint("TOPLEFT", card.pic, "TOPRIGHT", 10, -6)
+      card.name:SetPoint("RIGHT", -8, 0)
+      card.name:SetJustifyH("LEFT")
+      card.name:SetWordWrap(false)
+      card.lvl = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      card.lvl:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -3)
+      if S then
+        S.Font(card.name, "head", 15); S.Color(card.name, "gold")
+        S.Font(card.lvl, "small"); S.Color(card.lvl, "sub")
+      end
+      f.heads[nh] = card
+    end
+    card:ClearAllPoints()
+    card:SetPoint("TOPLEFT", f.content, "TOPLEFT", 0, -y)
+    card.name:SetText(b[1])
+    local n = #b[4]
+    card.lvl:SetText((b[3] and b[3] > 0) and string.format("Level %d  ·  %d item%s", b[3], n, n == 1 and "" or "s")
+      or string.format("%d item%s", n, n == 1 and "" or "s"))
+    local shown = false
+    if b[5] and b[5] > 0 and SetPortraitTextureFromCreatureDisplayID then
+      shown = pcall(SetPortraitTextureFromCreatureDisplayID, card.pic, b[5])
+    end
+    if not shown then
+      -- no model known (Forever's new bosses for now): our own boss icon
+      if not (S and S.Icon(card.pic, "group")) then card.pic:SetTexture("Interface\\TargetingFrame\\UI-TargetingFrame-Skull") end
+    elseif card.pic.SetTexCoord then
+      card.pic:SetTexCoord(0, 1, 0, 1)
+    end
+    card:Show()
+    local top = 60
+    for i, it in ipairs(b[4]) do
+      nl = nl + 1
+      local l = f.lines[nl]
+      if not l then
+        l = CreateFrame("Button", nil, f.content)
+        l:SetSize(266, 20)
+        l.icon = l:CreateTexture(nil, "ARTWORK")
+        l.icon:SetSize(18, 18)
+        l.icon:SetPoint("LEFT", 4, 0)
+        l.text = l:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        l.text:SetPoint("LEFT", l.icon, "RIGHT", 6, 0)
+        l.text:SetPoint("RIGHT", -2, 0)
+        l.text:SetJustifyH("LEFT")
+        l.text:SetWordWrap(false)
+        if S then S.Font(l.text, "body", 12) end
+        local hl = l:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+        l:SetScript("OnEnter", function(self)
+          GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+          if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.itemId)
+          else GameTooltip:SetHyperlink("item:" .. self.itemId) end
+          GameTooltip:Show()
+        end)
+        l:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        l:SetScript("OnClick", function(self)
+          if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+            local _, link = GetItemInfo(self.itemId)
+            if link then ChatEdit_InsertLink(link) end
+          end
+        end)
+        f.lines[nl] = l
+      end
+      l.itemId = it[1]
+      local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(it[1]))
+        or (GetItemIcon and GetItemIcon(it[1])) or "Interface\\Icons\\INV_Misc_QuestionMark"
+      l.icon:SetTexture(icon)
+      l.text:SetText("|c" .. (QC[it[3]] or QC[1]) .. it[2] .. "|r")
+      l:ClearAllPoints()
+      l:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -(top + (i - 1) * 21))
+      if l.SetFrameLevel and card.GetFrameLevel then l:SetFrameLevel((card:GetFrameLevel() or 1) + 2) end
+      l:Show()
+    end
+    local h = top + n * 21 + 6
+    card:SetHeight(h)
+    y = y + h + 8
+  end
+  for i = nh + 1, #f.heads do f.heads[i]:Hide() end
+  for i = nl + 1, #f.lines do f.lines[i]:Hide() end
+  f.content:SetHeight(math.max(10, y))
+  if f.scroll.SetVerticalScroll then f.scroll:SetVerticalScroll(0) end
+  f:Show()
+end
+list:HookScript("OnHide", function() if ns.lootFrame then ns.lootFrame:Hide() end end)
 
 local undoBtn = Button("Undo last jump", 10, 120, function() Undo() end,
   "Take back the last jump, or the last step you marked done", list)
@@ -2088,6 +2327,22 @@ local function GetRow(i)
   row.sub:SetPoint("LEFT", row.level, "RIGHT", 12, 0)
   row.sub:SetJustifyH("RIGHT")
   row.sub:SetWordWrap(false)
+  -- dev82 (user): "when you open the route, an extended view with more information about the dungeons: bosses,
+  -- drops". A small button on each dungeon card opens its bosses and their drops (ns.ShowLoot).
+  row.lootBtn = ns.Skin and ns.Skin.Button(row, "Bosses", 58, 16) or CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+  if not ns.Skin then row.lootBtn:SetSize(58, 16); row.lootBtn:SetText("Bosses") end
+  if ns.Skin and row.lootBtn.label then ns.Skin.Font(row.lootBtn.label, "small") end
+  row.lootBtn:SetPoint("LEFT", row.level, "RIGHT", 8, 0)
+  row.lootBtn:SetScript("OnClick", function(self)
+    if self.place and ns.ShowLoot then ns.ShowLoot(self.place) end
+  end)
+  row.lootBtn:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText("Bosses and their drops", 1, 0.82, 0)
+    GameTooltip:Show()
+  end)
+  row.lootBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  row.sub:SetPoint("LEFT", row.lootBtn, "RIGHT", 8, 0)
   row.check = row:CreateTexture(nil, "OVERLAY")
   row.check:SetSize(16, 16)
   row.check:SetPoint("RIGHT", row.quests, "LEFT", -3, 0)
@@ -2260,6 +2515,8 @@ local function FillList()
       if cont ~= nil then ls = LoadScreenArt(cont == 1 and "@KAL" or "@EK") end
     end
     local ej = (not ls) and place and EJArt(place) or nil
+    row.lootBtn.place = place and ns.LOOT and ns.LOOT[place] and #ns.LOOT[place] > 0 and place or nil
+    if row.lootBtn.place then row.lootBtn:Show() else row.lootBtn:Hide() end
     if ls then
       -- a loading screen painting: show a wide band through its middle
       row.art:SetTexture(ls)
@@ -2341,7 +2598,7 @@ Button("Status", 154, 56, function() if ns.CopyStatus then ns.CopyStatus() end e
   end)
 
 Button("Arrow", 214, 42, function()
-  lastWaypointKey = nil
+  ns.Unpin()
   if current then SetWaypoint(route[current]) end
 end, "Set the arrow to this step again")
 
@@ -2615,10 +2872,92 @@ local function ShowQuestOnMap(id)
   end
 end
 
+-- dev82 (user): "normal questing, you click the quest and the arrow tracks that quest. I want that in CrawlXP
+-- too." A click on a quest or a coming step points the arrow there and keeps it there (accept, then the
+-- objectives, then the turn-in) until it is done, you click the current step, or press "Arrow".
+-- Shift-click still opens the map. ns.pin = { id = quest, name } or { step = route step }.
+function ns.PinSpot(pin)
+  if pin.step then
+    local x = pin.step
+    if StepDone(x) then return nil end
+    local s = x.s.k == "grind" and Pick(x.s) or x.s
+    if s and s.m and s.x then return s.m, s.x / 100, s.y / 100, (StepText(x)), x.key end
+    return nil
+  end
+  local id = pin.id
+  if not id or TurnedIn(id) then return nil end
+  local verb = Finished(id) and "Turn in" or (Accepted(id) and "Do" or "Accept")
+  local name = pin.name or QName(id)
+  if LogIndex(id) then
+    local gm, gx, gy = ns.GamePoint(id)
+    if gm then return gm, gx, gy, verb .. ": " .. name, "g" .. id end
+  end
+  local s = QuestSpot(id)
+  if s then
+    if not Accepted(id) and not pin.route then return nil end -- dropped from the log
+    return s.m, s.x / 100, s.y / 100, verb .. ": " .. name, "q" .. id .. (s.k or "")
+  end
+  return nil
+end
+
+function ns.PinWaypoint()
+  local pin = ns.pin
+  if not pin then return false end
+  local m, x, y, title, key = ns.PinSpot(pin)
+  if not m then
+    ns.pin = nil
+    lastWaypointKey = nil
+    return false
+  end
+  pin.label = title
+  key = "pin|" .. key .. "|" .. m .. "|" .. x .. "|" .. y
+  if lastWaypointKey == key then return true end
+  lastWaypointKey = key
+  ns.PointAt(m, x, y, title)
+  return true
+end
+
+-- point the arrow at a clicked quest or step; false if it has no place we know
+function ns.Pin(pin)
+  local old = ns.pin
+  ns.pin = pin
+  lastWaypointKey = nil
+  if ns.PinWaypoint() then
+    if Refresh then Refresh() end
+    return true
+  end
+  ns.pin = old
+  lastWaypointKey = nil
+  return false
+end
+
+function ns.Unpin()
+  ns.pin = nil
+  lastWaypointKey = nil
+end
+
+function ns.ClickQuest(id, name)
+  if IsShiftKeyDown and IsShiftKeyDown() then ShowQuestOnMap(id) return end
+  if not ns.Pin({ id = id, name = name, route = QuestSpot(id) ~= nil }) then
+    -- no place known: show it the old way
+    ShowQuestOnMap(id)
+  end
+end
+
+function ns.ClickStep(x)
+  if IsShiftKeyDown and IsShiftKeyDown() then
+    if not InCombat() then OpenMapAt(x.s.k == "grind" and Pick(x.s) or x.s) end
+    return
+  end
+  if not ns.Pin({ step = x }) and not InCombat() then OpenMapAt(x.s.k == "grind" and Pick(x.s) or x.s) end
+end
+
+ns.PIN_TIP = "Click: the arrow follows this quest. Shift-click: show it on the map."
+
 -- a quest as a tracker entry
 local function QuestEntry(id, inside)
   local e = { title = Lv(id) .. QName(id), lines = {}, item = QuestItem(id),
-    tip = "Click to show it on the map", onClick = function() ShowQuestOnMap(id) end }
+    tip = ns.PIN_TIP, onClick = function() ns.ClickQuest(id) end }
   if TurnedIn(id) then
     e.icon, e.dim = "done", true
     e.lines[1] = "|cff00ff00Turned in|r"
@@ -2967,10 +3306,17 @@ local function BuildSections(r)
   for _, id in ipairs(r.ids) do stepItem = stepItem or QuestItem(id) end
   local cur = { icon = IconFor(r), title = t, lines = SplitLines(s), item = stepItem,
     tip = "Click to show it on the map and point the arrow here again", onClick = function()
-      lastWaypointKey = nil
+      ns.Unpin()
       SetWaypoint(r)
+      if Refresh then Refresh() end
       if not InCombat() then OpenMapAt(r.s.k == "grind" and Pick(r.s) or r.s) end
     end }
+  -- dev82: when the arrow follows a quest you clicked, say so here (a click here brings it back to the route)
+  local pinLabel = ns.pin and select(4, ns.PinSpot(ns.pin))
+  if pinLabel then
+    cur.lines[#cur.lines + 1] = "|cff5ef0dcArrow: " .. pinLabel .. "|r"
+    cur.lines[#cur.lines + 1] = "|cff999999Click here to point it at this step again.|r"
+  end
   local n, done = 0, 0
   for _, x in ipairs(route) do
     if x.leg == r.leg then
@@ -3057,8 +3403,8 @@ local function BuildSections(r)
       -- one line per step, like a short list; the details are in the tooltip
       if x.leg ~= r.leg then nt = nt .. "  |cff999999(" .. LegTitle(x.leg) .. ")|r" end
       nxt[#nxt + 1] = { icon = IconFor(x), title = nt, lines = {}, dim = true, small = true,
-        tip = ((ns2 and ns2 ~= "") and (ns2 .. "\n\n") or "") .. "|cff999999Click to show it on the map|r",
-        onClick = function() if not InCombat() then OpenMapAt(x.s.k == "grind" and Pick(x.s) or x.s) end end }
+        tip = ((ns2 and ns2 ~= "") and (ns2 .. "\n\n") or "") .. "|cff999999Click: the arrow points here. Shift-click: the map.|r",
+        onClick = function() ns.ClickStep(x) end }
     end
   end
   if #nxt > 0 then sections[#sections + 1] = { key = "next", title = "Next steps", entries = nxt } end
@@ -3095,6 +3441,7 @@ local function BuildSections(r)
           local e = QuestEntry(qid)
           if e.icon == "accept" then e.icon, e.dim, e.lines = "progress", false, {} end -- it is in your log
           e.title = (level and level > 0 and ("[" .. level .. "] ") or "") .. qtitle2
+          e.onClick = function() ns.ClickQuest(qid, qtitle2) end
           if not quests[qid] and #e.lines == 0 then e.lines[1] = "" end
           -- dev75 (user: "you haven't done all the quests but you want to go to the next part, what happens with
           -- the first quest?"): a route quest you left behind keeps where it goes. Ready: where to hand it in,
@@ -3104,12 +3451,8 @@ local function BuildSections(r)
             readyN = readyN + 1
             e.lines = { string.format("|cff00ff00Ready: hand in to %s%s|r", tin.s.who ~= "" and tin.s.who or "the quest giver",
               tin.s.z ~= "" and (" (" .. tin.s.z .. ")") or "") }
-            e.tip = "Click to point the arrow at where you hand it in"
-            e.onClick = function()
-              lastWaypointKey = nil
-              SetWaypoint(tin)
-              if not InCombat() and tin.s.m then OpenMapAt(tin.s) end
-            end
+            e.tip = "Click: the arrow points at where you hand it in. Shift-click: the map."
+            e.onClick = function() ns.ClickQuest(qid, qtitle2) end
           elseif tin and ns.DungeonOf(qid) then
             e.lines[#e.lines + 1] = "|cffaaaaaa" .. ns.DungeonOf(qid) .. " quest|r"
           end
@@ -3494,7 +3837,8 @@ DR:SetScript("OnEvent", function(self, event, arg1)
     end
     BuildRoute()
     for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
-      "PLAYER_LEVEL_UP", "TAXIMAP_OPENED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN" }) do
+      "PLAYER_LEVEL_UP", "TAXIMAP_OPENED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN",
+      "QUEST_POI_UPDATE", "ZONE_CHANGED" }) do -- dev82: the game moved a quest marker, or you walked into another part of a zone
       pcall(self.RegisterEvent, self, e)
     end
     if not db.trackerPos then PlaceLikeBlizz() end

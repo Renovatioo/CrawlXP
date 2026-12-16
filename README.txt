@@ -29,7 +29,10 @@ The window
 ----------
 It takes the place of the game's quest tracker (on the right). From the top: the current step, the next
 steps, the quests that matter now with their objectives, and "Other quests" (the rest of your log, folded).
-Click a step or quest to show it on the map. A quest that needs an item from your bags gets an item button.
+Click a quest or a coming step and the arrow follows it until it is done (click the current step to go back to
+the route); shift-click shows it on the map. A quest that needs an item from your bags gets an item button.
+Once a quest is in your log, the arrow follows the game's own quest marker; CrawlXP's spots are for picking up.
+In the route list, "Bosses" on a dungeon shows its bosses and what each can drop; hover an item for its tooltip.
 Resize it with the corner at the bottom left (right-click the corner for the automatic size again); when
 the steps don't fit, scroll them with the mouse wheel. Drag the top bar to move the window.
 
@@ -77,4 +80,7 @@ Credits and license
 Quest data is derived from QuestieDB (https://github.com/Questie/QuestieDB), licensed under GPLv3. This
 addon is shared under the same license (GPLv3). It is not affiliated with Questie or Blizzard.
 Fonts: DM Sans and Archivo Black, under the SIL Open Font License (see the Fonts folder).
+Boss loot (Data_Loot.lua) is built from forever-db (https://github.com/foreverfraddons/forever-db), GPL-3.0,
+whose drop data is partly CC BY-SA 4.0 (Drop Tables contributors, https://github.com/valcheffnet/DropTables).
+Its licences are in the Licenses folder. Item and boss names are Blizzard's game data.
 The changes of each test build are in CHANGELOG.txt.
