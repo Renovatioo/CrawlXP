@@ -3,3 +3,4 @@ package-as: CrawlXP
 ignore:
   - art
   - .github
+  - tools
