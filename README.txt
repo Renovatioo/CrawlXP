@@ -30,6 +30,8 @@ The window
 It takes the place of the game's quest tracker (on the right). From the top: the current step, the next
 steps, the quests that matter now with their objectives, and "Other quests" (the rest of your log, folded).
 Click a step or quest to show it on the map. A quest that needs an item from your bags gets an item button.
+Resize it with the corner at the bottom left (right-click the corner for the automatic size again); when
+the steps don't fit, scroll them with the mouse wheel. Drag the top bar to move the window.
 
 Buttons: Done (mark a step done; right-click undoes), Route (the whole route, click a part to jump there),
 Status, Arrow (point the arrow at the step again), and the blue reload button (after installing a new
@@ -49,8 +51,8 @@ Minimap button: left-click shows or hides the window, right-click opens the sett
 Settings
 --------
 Esc > Options > AddOns > CrawlXP, or /cxp settings, or right-click the minimap button.
-Skip class quests, dungeon quests only, your role for the status line, PvP realm notes, window and arrow
-options. On a PvP realm, steps in contested zones say so.
+Skip class quests, dungeon quests only, your role for the status line, PvP realm notes, how see-through
+the window is and its colour, window and arrow options. On a PvP realm, steps in contested zones say so.
 
 Commands
 --------
@@ -66,11 +68,13 @@ Good to know
 - Left out of 40-60: raid quests, the Upper Blackrock Spire key, level 60 gear chains, Scholomance.
 - Quest data comes from player recordings (QuestieDB) and XP and times are estimates, so some steps may be
   off. Done moves past a step. Found a bug? Right-click the minimap button, press "Report a bug" (or
-  type /cxp bug), write what happened and copy the report to GitHub or the CurseForge comments.
+  type /cxp bug), write what happened, copy the report and paste it in a comment on the CrawlXP
+  CurseForge page.
 - The quest log holds 20 quests. Big dungeons (Blackrock Depths) need most of it; the window warns you.
 
 Credits and license
 -------------------
 Quest data is derived from QuestieDB (https://github.com/Questie/QuestieDB), licensed under GPLv3. This
 addon is shared under the same license (GPLv3). It is not affiliated with Questie or Blizzard.
+Fonts: DM Sans and Archivo Black, under the SIL Open Font License (see the Fonts folder).
 The changes of each test build are in CHANGELOG.txt.

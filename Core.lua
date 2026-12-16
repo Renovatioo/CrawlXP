@@ -883,6 +883,10 @@ arrowTitle:SetPoint("BOTTOM", arrow, "TOP", 0, 2)
 arrowTitle:SetWidth(260)
 local arrowDist = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 arrowDist:SetPoint("TOP", arrow, "BOTTOM", 0, -2)
+if ns.Skin then -- dev78: our fonts, the distance in gold like the promo
+  ns.Skin.Font(arrowTitle, "entry"); ns.Skin.Color(arrowTitle, "text")
+  ns.Skin.Font(arrowDist, "head", 14); ns.Skin.Color(arrowDist, "gold")
+end
 arrow:Hide()
 local target -- { m, x, y, title }
 
@@ -1316,6 +1320,33 @@ ui:SetFrameStrata("LOW")
 ui:SetMovable(true)
 ui:SetClampedToScreen(true)
 ui:Hide()
+-- dev78: our own look (Skin.lua): a dark purple panel behind the whole window
+if ns.Skin then ui.skin = ns.Skin.Window(ui, 10) end
+-- dev79 (user): the window can be resized (grip in the bottom-left corner: the top-right corner stays where it
+-- is) and the steps scroll with the mouse wheel when they don't fit. Sections and steps live in ui.child, the
+-- scroll child of ui.body; the main header and the button row stay on ui itself.
+ui.body = CreateFrame("ScrollFrame", "DungeonRouteBody", ui)
+ui.child = CreateFrame("Frame", nil, ui.body)
+ui.child:SetSize(WIDTH, 10)
+ui.body:SetScrollChild(ui.child)
+ui.body:EnableMouseWheel(true)
+ui.body:SetScript("OnMouseWheel", function(_, delta) if ns.ScrollTracker then ns.ScrollTracker(delta) end end)
+ui.scroll = 0
+ui.bar = ui:CreateTexture(nil, "OVERLAY")
+ui.bar:SetWidth(3)
+ui.bar:SetColorTexture(0.5, 0.95, 0.89, 0.55)
+ui.bar:Hide()
+ui.grip = CreateFrame("Button", "DungeonRouteGrip", ui)
+ui.grip:SetSize(16, 16)
+ui.grip:SetPoint("BOTTOMLEFT", ui, "BOTTOMLEFT", -8, -8)
+ui.grip:SetFrameLevel((ui:GetFrameLevel() or 1) + 5)
+ui.grip.tex = ui.grip:CreateTexture(nil, "OVERLAY")
+ui.grip.tex:SetAllPoints()
+if not (ns.Skin and ns.Skin.Icon(ui.grip.tex, "grip")) then
+  ui.grip.tex:SetTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  ui.grip.tex:SetTexCoord(1, 0, 0, 1) -- mirrored: a bottom-left corner
+end
+ui.grip:SetAlpha(0.7)
 
 local function HasAtlas(name)
   return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(name) ~= nil
@@ -1365,16 +1396,27 @@ end
 
 -- a header bar: the big one ("All Objectives") or a section one ("Quests"), with a -/+ button
 local function MakeHeader(primary)
-  local h = CreateFrame("Button", nil, ui)
+  local h = CreateFrame("Button", nil, primary and ui or ui.child)
   h:SetSize(WIDTH, primary and 30 or 26)
   h:RegisterForDrag("LeftButton")
   h:SetScript("OnDragStart", StartDrag)
   h:SetScript("OnDragStop", StopDrag)
+  local S = ns.Skin
   local bg = h:CreateTexture(nil, "BACKGROUND")
   bg:SetPoint("LEFT", -8, 0)
   bg:SetPoint("RIGHT", 8, 0)
   bg:SetHeight(primary and 36 or 30)
-  if not SetArt(bg, primary and { "UI-QuestTracker-Primary-Objective-Header", "ui-questtracker-primary-objective-header" }
+  if S then
+    -- dev78: the main bar is our header bar; a section is gold text over a thin line
+    bg:Hide()
+    if primary then
+      h.skin = S.Panel(h, "header", { corner = 10, inset = { 4, 0, 4, 0 } })
+    else
+      local line = S.Line(h)
+      line:SetPoint("BOTTOMLEFT", 2, 0)
+      line:SetPoint("BOTTOMRIGHT", -2, 0)
+    end
+  elseif not SetArt(bg, primary and { "UI-QuestTracker-Primary-Objective-Header", "ui-questtracker-primary-objective-header" }
       or { "UI-QuestTracker-Secondary-Objective-Header", "ui-questtracker-secondary-objective-header",
         "Objective-Header" }) then
     -- fallback: a dark bar with a gold line under it
@@ -1392,6 +1434,10 @@ local function MakeHeader(primary)
   -- right side of the bar: level range and step count, so a long name never pushes them out (dev28)
   h.info = h:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   Font(h.info, { "ObjectiveTrackerLineFont", "GameFontHighlightSmall", "GameFontNormalSmall" })
+  if S then
+    S.Font(h.text, primary and "title" or "head"); S.Color(h.text, "gold")
+    S.Font(h.info, "small"); S.Color(h.info, "sub")
+  end
   h.info:SetPoint("RIGHT", -24, 0)
   h.info:SetJustifyH("RIGHT")
   h.info:SetWordWrap(false)
@@ -1404,8 +1450,10 @@ local function MakeHeader(primary)
   h.toggle:SetPoint("RIGHT", -2, 0)
   h.toggle.t = h.toggle:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   h.toggle.t:SetPoint("CENTER")
+  local tc = S and S.color.sub or { 1, 0.82, 0 }
+  if S then S.Font(h.toggle.t, "head", 15); h.toggle.t:SetTextColor(tc[1], tc[2], tc[3]) end
   h.toggle:SetScript("OnEnter", function(self) self.t:SetTextColor(1, 1, 1) end)
-  h.toggle:SetScript("OnLeave", function(self) self.t:SetTextColor(1, 0.82, 0) end)
+  h.toggle:SetScript("OnLeave", function(self) self.t:SetTextColor(tc[1], tc[2], tc[3]) end)
   h:Hide()
   return h
 end
@@ -1416,7 +1464,7 @@ local function GetEntry()
   usedEntries = usedEntries + 1
   local e = entryPool[usedEntries]
   if not e then
-    e = CreateFrame("Button", nil, ui)
+    e = CreateFrame("Button", nil, ui.child)
     e:SetWidth(WIDTH)
     e.icon = e:CreateTexture(nil, "ARTWORK")
     e.icon:SetSize(20, 20)
@@ -1432,6 +1480,9 @@ local function GetEntry()
     e.body:SetWidth(WIDTH - 32)
     e.body:SetJustifyH("LEFT")
     e.body:SetSpacing(2)
+    if ns.Skin then
+      ns.Skin.Font(e.title, "entry"); ns.Skin.Font(e.body, "body"); ns.Skin.Color(e.body, "text")
+    end
     e:SetScript("OnEnter", function(self)
       if self.titleColor then self.title:SetTextColor(1, 1, 1) end
       if self.tip then
@@ -1468,6 +1519,7 @@ local function SetIcon(e, kind)
   e.icon:SetTexCoord(0, 1, 0, 1)
   if not kind then e.icon:Hide() return end
   e.icon:Show()
+  if ns.Skin and ns.Skin.Icon(e.icon, ICONS[kind] and kind or "progress") then return end -- dev78: our icons
   local art = SetArt(e.icon, ICONS[kind] or ICONS.progress)
   if kind == "progress" and art and art:find("ActiveQuestIcon") then
     e.icon:SetDesaturated(true) -- fallback: grey ? while the quest is not done
@@ -1493,13 +1545,18 @@ end
 -- The old Back, < Dungeon and Dungeon > buttons are gone: the Route list jumps anywhere on the route,
 -- and right-click on Done (or "Undo last jump" in the list, or /dr back) undoes.
 local btnRow = CreateFrame("Frame", nil, ui)
-btnRow:SetSize(WIDTH, 20)
+btnRow:SetSize(WIDTH, 22)
 local function Button(label, x, w, onClick, tip, parent)
-  local b = CreateFrame("Button", nil, parent or btnRow, "UIPanelButtonTemplate")
-  b:SetSize(w, 18)
+  local b
+  if ns.Skin then
+    b = ns.Skin.Button(parent or btnRow, label, w, 20) -- dev78: our own button
+  else
+    b = CreateFrame("Button", nil, parent or btnRow, "UIPanelButtonTemplate")
+    b:SetSize(w, 18)
+    b:SetText(label)
+    if b:GetFontString() then Font(b:GetFontString(), { "GameFontNormalSmall" }) end
+  end
   b:SetPoint("LEFT", x, 0)
-  b:SetText(label)
-  if b:GetFontString() then Font(b:GetFontString(), { "GameFontNormalSmall" }) end
   b:SetScript("OnClick", onClick)
   if tip then
     b:SetScript("OnEnter", function(self)
@@ -1898,7 +1955,9 @@ list:SetMovable(true)
 list:EnableMouse(true)
 list:Hide()
 if UISpecialFrames then table.insert(UISpecialFrames, "DungeonRouteList") end -- Esc closes it
-do
+if ns.Skin then
+  list.skin = ns.Skin.Window(list, 0) -- dev78: our panel
+else
   local bg = list:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
   bg:SetColorTexture(0.07, 0.05, 0.03, 0.96)
@@ -1911,22 +1970,38 @@ do
     if side[3] then t:SetWidth(side[3]) else t:SetHeight(side[4]) end
   end
 end
+-- dev81 (user): the window's background, opacity (main window) and colour preset (main window, its header bar
+-- and the route list), from the settings
+function ns.ApplyBg()
+  local S = ns.Skin
+  if not (S and S.SetPanelAlpha and ui.skin) then return end
+  S.SetPanelAlpha(ui.skin, db.bgAlpha or 0.9)
+  for _, set in ipairs({ ui.skin, mainHeader and mainHeader.skin, list.skin }) do
+    if set then S.SetPanelTint(set, db.bgTint) end
+  end
+end
 local listTitle = list:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-listTitle:SetPoint("TOPLEFT", 12, -10)
+listTitle:SetPoint("TOPLEFT", 14, -12)
 listTitle:SetText("Route")
 local listSub = list:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 listSub:SetPoint("TOPLEFT", listTitle, "BOTTOMLEFT", 0, -3)
 listSub:SetTextColor(0.7, 0.7, 0.7)
 listSub:SetText("Click a part of the route to jump there.")
-local closeBtn = CreateFrame("Button", nil, list, "UIPanelCloseButton")
-closeBtn:SetPoint("TOPRIGHT", 2, 2)
-closeBtn:SetScript("OnClick", function() list:Hide() end)
+if ns.Skin then
+  ns.Skin.Font(listTitle, "big"); ns.Skin.Color(listTitle, "gold")
+  ns.Skin.Font(listSub, "small"); ns.Skin.Color(listSub, "sub")
+  ns.Skin.CloseButton(list, function() list:Hide() end)
+else
+  local closeBtn = CreateFrame("Button", nil, list, "UIPanelCloseButton")
+  closeBtn:SetPoint("TOPRIGHT", 2, 2)
+  closeBtn:SetScript("OnClick", function() list:Hide() end)
+end
 list:RegisterForDrag("LeftButton")
 list:SetScript("OnDragStart", function(self) self:StartMoving() end)
 list:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
 
 local scroll = CreateFrame("ScrollFrame", "DungeonRouteListScroll", list, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", 8, -46)
+scroll:SetPoint("TOPLEFT", 8, -52)
 scroll:SetPoint("BOTTOMRIGHT", -28, 36)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(LIST_W - 12, 10)
@@ -2017,6 +2092,15 @@ local function GetRow(i)
   row.check:SetSize(16, 16)
   row.check:SetPoint("RIGHT", row.quests, "LEFT", -3, 0)
   row.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+  if ns.Skin then
+    local S = ns.Skin
+    S.Icon(row.check, "done")
+    S.Font(row.name, "head", 15); S.Color(row.name, "gold")
+    S.Font(row.quests, "small"); S.Font(row.level, "small"); S.Font(row.sub, "small")
+    S.Font(row.note, "small"); S.Color(row.note, "turq")
+    local lc = S.color.lilac
+    row.hl:SetColorTexture(lc[1], lc[2], lc[3], 0.10)
+  end
   row:SetScript("OnClick", function(self)
     if not self.item or not self.item.canJump then return end
     if JumpToLeg(self.item.leg, self.item.jumpKey) then list:Hide() end
@@ -2151,7 +2235,10 @@ local function FillList()
     row.accent:SetColorTexture(c[1], c[2], c[3], 1)
     row.bg:SetColorTexture(c[1] * 0.25, c[2] * 0.25, c[3] * 0.25, it.current and 0.9 or 0.6)
     for _, t in ipairs(row.edge) do
-      if it.current then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0.35, 0.28, 0.15, 0.8) end
+      if ns.Skin then -- dev78: turquoise edge on the part you are on, our line colour on the others
+        local cc = it.current and ns.Skin.color.turqDeep or ns.Skin.color.line
+        t:SetColorTexture(cc[1], cc[2], cc[3], 1)
+      elseif it.current then t:SetColorTexture(1, 0.82, 0, 1) else t:SetColorTexture(0.35, 0.28, 0.15, 0.8) end
     end
     local cell = ArtCell(it)
     local place = (it.kind == "dungeon" and it.name) or it.repeatOf or it.prepOf
@@ -2206,7 +2293,7 @@ local function FillList()
     row.quests:SetText(it.kind == "dungeon" and (it.questsDone == it.quests and it.quests > 0
       and string.format("%d/%d quests", it.questsDone, it.quests) or string.format("%d/%d quests", it.questsDone, it.quests)) or "")
     local parts = {}
-    if it.current then parts[#parts + 1] = "|cffffd100You are here|r" end
+    if it.current then parts[#parts + 1] = "|cff7ff3e2You are here|r" end
     if it.visit then parts[#parts + 1] = it.visit end
     if it.kind == "questing" then parts[#parts + 1] = "Questing" end
     if it.kind == "prep" then parts[#parts + 1] = "Lead-up quests" end
@@ -2214,7 +2301,7 @@ local function FillList()
     if it.steps and it.steps > 0 then parts[#parts + 1] = string.format("%d/%d steps", it.stepsDone, it.steps) end
     if not it.canJump then parts[#parts + 1] = "above your level" end
     row.sub:SetText(table.concat(parts, "  ·  "))
-    row.sub:SetTextColor(0.75, 0.75, 0.75)
+    if ns.Skin then ns.Skin.Color(row.sub, "sub") else row.sub:SetTextColor(0.75, 0.75, 0.75) end
     row.check:SetShown(it.done and not it.current)
     row:SetAlpha((it.done or not it.canJump) and not it.current and 0.55 or 1)
     row:Show()
@@ -2263,11 +2350,14 @@ end, "Set the arrow to this step again")
 do
   -- dev61 (user): the same button look as Done/Route/Arrow, only blue instead of red: the game's panel button,
   -- its textures turned grey and tinted blue (again after each press, since the button swaps them)
-  local rb = CreateFrame("Button", nil, btnRow, "UIPanelButtonTemplate")
-  rb:SetSize(22, 18)
+  -- dev78: with our look it is our turquoise button
+  local rb = ns.Skin and ns.Skin.Button(btnRow, nil, 22, 20, nil, true)
+    or CreateFrame("Button", nil, btnRow, "UIPanelButtonTemplate")
+  if not ns.Skin then rb:SetSize(22, 18) end
   rb:SetPoint("LEFT", 258, 0)
   rb:SetText("")
   local function Blue()
+    if ns.Skin then return end
     for _, r in ipairs({ rb:GetRegions() }) do
       if r.GetObjectType and r:GetObjectType() == "Texture" and r ~= rb.drIcon and r:GetDrawLayer() ~= "HIGHLIGHT" then
         if r.SetDesaturated then r:SetDesaturated(true) end
@@ -3058,6 +3148,9 @@ local function Layout(sections)
   usedEntries, usedHeaders = 0, 0
   local y = 0
   local places = {}
+  -- dev79: the width you dragged it to (280 to 600)
+  WIDTH = math.max(280, math.min(600, math.floor(db.trackerW or 280)))
+  ui:SetWidth(WIDTH); mainHeader:SetWidth(WIDTH); btnRow:SetWidth(WIDTH); itemHolder:SetWidth(WIDTH)
   mainHeader:Show()
   mainHeader.toggle.t:SetText(db.trackerCollapsed and "+" or "-")
   mainHeader.toggle:SetScript("OnClick", function()
@@ -3072,10 +3165,13 @@ local function Layout(sections)
     btnRow:SetPoint("TOPLEFT", ui, "TOPLEFT", 0, y - 2)
     btnRow:Show()
     y = y - 24
+    ui.top = y         -- where the scrolling part starts
+    y = 0              -- from here on: positions in the scroll child
     for _, sec in ipairs(sections) do
       local h = GetHeader()
+      h:SetWidth(WIDTH)
       h:ClearAllPoints()
-      h:SetPoint("TOPLEFT", ui, "TOPLEFT", 0, y - 2)
+      h:SetPoint("TOPLEFT", ui.child, "TOPLEFT", 0, y - 2)
       h.text:SetText(sec.title)
       h.info:SetText(sec.info or "")
       local closed = Collapsed(sec)
@@ -3092,11 +3188,13 @@ local function Layout(sections)
       if not closed then
         for _, d in ipairs(sec.entries) do
           local e = GetEntry()
+          e:SetWidth(WIDTH)
           e:ClearAllPoints()
-          e:SetPoint("TOPLEFT", ui, "TOPLEFT", 0, y)
+          e:SetPoint("TOPLEFT", ui.child, "TOPLEFT", 0, y)
           SetIcon(e, d.icon)
           e.title:SetText(d.title)
-          e.titleColor = d.dim and { 0.75, 0.62, 0.1 } or { 1, 0.82, 0 }
+          e.titleColor = ns.Skin and (d.dim and ns.Skin.color.goldDim or ns.Skin.color.gold)
+            or (d.dim and { 0.75, 0.62, 0.1 } or { 1, 0.82, 0 })
           e.title:SetTextColor(unpack(e.titleColor))
           e.body:SetText(table.concat(d.lines or {}, "\n"))
           e.icon:SetAlpha(d.dim and 0.7 or 1)
@@ -3117,12 +3215,107 @@ local function Layout(sections)
   end
   for i = usedEntries + 1, #entryPool do entryPool[i]:Hide() end
   for i = usedHeaders + 1, #headerPool do headerPool[i]:Hide() end
-  ui:SetHeight(math.max(40, -y))
+  -- dev79: the scrolling part. Without a height of your own the window grows with its steps, as before;
+  -- with one (dragged with the grip) the steps scroll inside it.
+  local total
+  if db.trackerCollapsed then
+    ui.body:Hide(); ui.bar:Hide()
+    total = -y
+    ui.contentH, ui.viewH = 0, 0
+  else
+    local topH, contentH = -ui.top, math.max(1, -y)
+    local viewH = contentH
+    if db.trackerH then viewH = math.max(40, math.floor(db.trackerH) - topH) end
+    ui.contentH, ui.viewH = contentH, viewH
+    ui.child:SetSize(WIDTH, contentH)
+    ui.body:ClearAllPoints()
+    ui.body:SetPoint("TOPLEFT", ui, "TOPLEFT", 0, ui.top)
+    ui.body:SetSize(WIDTH, viewH)
+    ui.body:Show()
+    total = topH + viewH
+  end
+  ui:SetHeight(math.max(40, total))
+  ui.places = places
+  -- dev81 (user): how see-through the window's background is (settings slider; default a bit lighter than dev78)
+  if ns.ApplyBg then ns.ApplyBg() end
+  if db.locked or db.trackerCollapsed then ui.grip:Hide() else ui.grip:Show() end
   -- dev50: only the header has to stay on screen; a long list may run off the bottom instead of the game
   -- pushing the whole window up (that moved the header when you jumped around the route)
-  if ui.SetClampRectInsets then ui:SetClampRectInsets(0, 0, 0, math.max(0, math.max(40, -y) - 60)) end
-  ApplyItemButtons(places)
+  if ui.SetClampRectInsets then ui:SetClampRectInsets(0, 0, 0, math.max(0, math.max(40, total) - 60)) end
+  if ns.ScrollTracker then ns.ScrollTracker(0) else ApplyItemButtons(places) end
 end
+
+-- dev79: scroll the steps (mouse wheel over them); delta 0 just clamps and places things again.
+-- Item buttons are secure and can't move in combat, so the wheel does nothing then while one is shown.
+function ns.ScrollTracker(delta)
+  if not ui.body:IsShown() then ApplyItemButtons(ui.places or {}) return end
+  if delta ~= 0 and InCombat() and ui.places and #ui.places > 0 then return end
+  local maxOff = math.max(0, (ui.contentH or 0) - (ui.viewH or 0))
+  ui.scroll = math.max(0, math.min(maxOff, (ui.scroll or 0) - delta * 40))
+  if ui.body.SetVerticalScroll then ui.body:SetVerticalScroll(ui.scroll) end
+  if maxOff > 0 then
+    local vh = ui.viewH
+    local bh = math.max(16, vh * vh / ui.contentH)
+    ui.bar:ClearAllPoints()
+    ui.bar:SetPoint("TOPRIGHT", ui, "TOPRIGHT", 6, ui.top - (vh - bh) * (ui.scroll / maxOff))
+    ui.bar:SetHeight(bh)
+    ui.bar:Show()
+  else
+    ui.bar:Hide()
+  end
+  -- item buttons: tracker coordinates, only those in view
+  local shown = {}
+  for _, p in ipairs(ui.places or {}) do
+    local yy = ui.top + p.y + ui.scroll
+    if yy <= ui.top and yy - 24 >= ui.top - ui.viewH then shown[#shown + 1] = { itemId = p.itemId, y = yy } end
+  end
+  ApplyItemButtons(shown)
+end
+
+-- dev79: the resize grip (in a function: the main chunk is at Lua's 200-local limit). Drag: width and height
+-- (the top-right corner stays). Right-click: back to the automatic size.
+ns.MakeGrip = function()
+  local g = ui.grip
+  g:SetScript("OnEnter", function(self)
+    self:SetAlpha(1)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText("Drag to make the window wider or taller. The steps scroll with the mouse wheel.\nRight-click: automatic size again.", 1, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  g:SetScript("OnLeave", function(self) self:SetAlpha(0.7); GameTooltip:Hide() end)
+  g:SetScript("OnMouseDown", function(self, btn)
+    if btn ~= "LeftButton" or db.locked then return end
+    local sc = UIParent:GetEffectiveScale() or 1
+    local x, y = GetCursorPosition()
+    self.drag = { x = x / sc, y = y / sc, w = WIDTH, h = ui:GetHeight() or 200, sc = sc }
+    self.acc = 0
+    self:SetScript("OnUpdate", function(me, el)
+      me.acc = (me.acc or 0) + (el or 0)
+      if me.acc < 0.03 then return end
+      me.acc = 0
+      local d = me.drag
+      if not d then return end
+      local cx, cy = GetCursorPosition()
+      cx, cy = cx / d.sc, cy / d.sc
+      local topH = ui.top and -ui.top or 54
+      db.trackerW = math.max(280, math.min(600, d.w + (d.x - cx)))
+      db.trackerH = math.max(topH + 40, math.min(1400, d.h + (d.y - cy)))
+      Refresh()
+    end)
+  end)
+  g:SetScript("OnMouseUp", function(self, btn)
+    if btn == "RightButton" then
+      db.trackerW, db.trackerH, ui.scroll = nil, nil, 0
+      Refresh()
+      notice("window size back to automatic.")
+      return
+    end
+    self:SetScript("OnUpdate", nil)
+    self.drag = nil
+    AnchorTop()
+  end)
+end
+ns.MakeGrip()
 
 function Refresh()
   if not db then return end
@@ -3459,11 +3652,13 @@ SlashCmdList.DUNGEONROUTE = function(input)
     msg(db.keepBlizzTracker and "showing the game's own quest tracker too." or "hiding the game's quest tracker while CrawlXP is shown.")
   elseif cmd == "lock" then
     db.locked = not db.locked
-    msg(db.locked and "window locked." or "window unlocked. Drag a header bar to move it.")
+    Refresh()
+    msg(db.locked and "window locked." or "window unlocked. Drag a header bar to move it, the corner to resize it.")
   elseif cmd == "move" then
-    db.trackerPos = nil
+    db.trackerPos, db.trackerW, db.trackerH, ui.scroll = nil, nil, nil, 0
     PlaceLikeBlizz()
-    msg("window moved back to where the game's quest tracker sits.")
+    Refresh()
+    msg("window moved back to where the game's quest tracker sits, at its automatic size.")
   elseif cmd == "compact" then
     db.compact = not db.compact
     Refresh()
@@ -3534,7 +3729,7 @@ SlashCmdList.DUNGEONROUTE = function(input)
     msg("/cxp arrow - show or hide the arrow")
     msg("/cxp compact - show only the current step, without the list")
     msg("/cxp tracker - also show the game's own quest tracker")
-    msg("/cxp lock - lock or unlock the window; /cxp move - put it back at the tracker's spot")
+    msg("/cxp lock - lock or unlock the window; /cxp move - put it back at the tracker's spot and size")
     msg("/cxp tomtom - also use TomTom's arrow")
     msg("/cxp - show or hide the window")
     msg("/cxp list - list the steps of the current dungeon")
@@ -3556,12 +3751,24 @@ ns.MakeSettings = function()
   local panel = CreateFrame("Frame", "DungeonRouteSettings", UIParent)
   panel.name = "CrawlXP"
   panel:Hide()
+  local S = ns.Skin
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("CrawlXP")
   local sub = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   sub:SetText("* = this character only. Everything else is for all your characters.")
+  if S then
+    -- dev78: our logo and fonts on the page
+    local logo = panel:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(36, 36)
+    logo:SetPoint("TOPLEFT", 14, -12)
+    logo:SetTexture(S.PATH .. "Logo")
+    title:ClearAllPoints(); title:SetPoint("TOPLEFT", 58, -14)
+    sub:ClearAllPoints(); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    S.Font(title, "big"); S.Color(title, "gold")
+    S.Font(sub, "small"); S.Color(sub, "sub")
+  end
 
   local refreshers = {}
   local y = -62
@@ -3570,6 +3777,7 @@ ns.MakeSettings = function()
     local h = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     h:SetPoint("TOPLEFT", 16, y)
     h:SetText(text)
+    if S then S.Font(h, "head", 14); S.Color(h, "lilac") end
     y = y - 22
   end
   local function Check(label, tip, get, set)
@@ -3583,6 +3791,7 @@ ns.MakeSettings = function()
     d:SetPoint("TOPLEFT", t, "BOTTOMLEFT", 0, -2)
     d:SetWidth(520); d:SetJustifyH("LEFT")
     d:SetText(tip or "")
+    if S then S.Font(t, "body", 13); S.Color(t, "text"); S.Font(d, "small"); S.Color(d, "sub") end
     cb:SetScript("OnClick", function(self)
       set(self:GetChecked() and true or false)
       BuildRoute(); lastWaypointKey = nil; Refresh()
@@ -3594,13 +3803,14 @@ ns.MakeSettings = function()
     local t = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     t:SetPoint("TOPLEFT", 24, y - 4)
     t:SetText(label)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local b = S and S.Button(panel, nil, 110, 22) or CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     b:SetSize(110, 22)
     b:SetPoint("TOPLEFT", 230, y)
     local d = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     d:SetPoint("TOPLEFT", 24, y - 20)
     d:SetWidth(520); d:SetJustifyH("LEFT")
     d:SetText(tip or "")
+    if S then S.Font(t, "body", 13); S.Color(t, "text"); S.Font(d, "small"); S.Color(d, "sub") end
     local function show()
       local v = get()
       for _, o in ipairs(values) do if o[1] == v then b:SetText(o[2]) end end
@@ -3614,7 +3824,7 @@ ns.MakeSettings = function()
     y = y - (tip and 42 or 30)
   end
   local function Action(label, x, w, onClick)
-    local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    local b = S and S.Button(panel, nil, w, 22) or CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     b:SetSize(w, 22)
     b:SetPoint("TOPLEFT", x, y)
     b:SetText(label)
@@ -3643,6 +3853,68 @@ ns.MakeSettings = function()
     function(v) db.pvpRealm = db.pvpRealm or {}; db.pvpRealm[PVP.RealmKey()] = v; if not v then pcall(PVP.LearnRealmType) end end)
 
   Head("Window and arrow")
+  -- dev81 (user): background opacity of the window, 30% to 100% (our own slider, no game template)
+  do
+    local t = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    t:SetPoint("TOPLEFT", 24, y - 4)
+    t:SetText("Window background")
+    local val = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    val:SetPoint("TOPLEFT", 446, y - 4)
+    local sl = CreateFrame("Slider", "DungeonRouteOpacity", panel)
+    sl:SetOrientation("HORIZONTAL")
+    sl:SetSize(200, 16)
+    sl:SetPoint("TOPLEFT", 230, y - 2)
+    sl:SetMinMaxValues(0.3, 1)
+    if sl.SetValueStep then sl:SetValueStep(0.05) end
+    if sl.SetObeyStepOnDrag then sl:SetObeyStepOnDrag(true) end
+    sl:EnableMouse(true)
+    local track = sl:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT", 0, 0); track:SetPoint("RIGHT", 0, 0); track:SetHeight(4)
+    local lc = S and S.color.line or { 0.3, 0.3, 0.3 }
+    track:SetColorTexture(lc[1], lc[2], lc[3], 1)
+    local thumb = sl:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(14, 14)
+    if not (S and S.Icon(thumb, "done")) then thumb:SetColorTexture(0.5, 0.95, 0.89, 1) end
+    sl:SetThumbTexture(thumb)
+    if S then S.Font(t, "body", 13); S.Color(t, "text"); S.Font(val, "body", 13); S.Color(val, "turq") end
+    local function show(v) val:SetText(string.format("%d%%", math.floor((v or 0.9) * 100 + 0.5))) end
+    sl:SetScript("OnValueChanged", function(_, v)
+      v = math.floor(v * 20 + 0.5) / 20
+      db.bgAlpha = v
+      show(v)
+      if ns.ApplyBg then ns.ApplyBg() end
+    end)
+    refreshers[#refreshers + 1] = function() sl:SetValue(db.bgAlpha or 0.9); show(db.bgAlpha or 0.9) end
+    y = y - 32
+  end
+  -- dev81 (user): background colour presets (purple is our own look; black and dark blue for those who want them)
+  if S and S.TINTS then
+    local t = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    t:SetPoint("TOPLEFT", 24, y - 4)
+    t:SetText("Background colour")
+    S.Font(t, "body", 13); S.Color(t, "text")
+    local btns = {}
+    local function mark()
+      for _, b in ipairs(btns) do
+        local on = (db.bgTint or "purple") == b.tint
+        S.SetPanelKind(b.skin, on and "accent" or "button")
+        S.Color(b.label, on and "turq" or "gold")
+      end
+    end
+    for i, tint in ipairs(S.TINTS) do
+      local b = S.Button(panel, tint.name, 86, 22, "DungeonRouteTint" .. i)
+      b.tint = tint.key
+      b:SetPoint("TOPLEFT", 230 + (i - 1) * 92, y)
+      b:SetScript("OnClick", function()
+        db.bgTint = (tint.key ~= "purple") and tint.key or nil
+        mark()
+        if ns.ApplyBg then ns.ApplyBg() end
+      end)
+      btns[i] = b
+    end
+    refreshers[#refreshers + 1] = mark
+    y = y - 32
+  end
   Check("Only the current step", "Hide the quest list and the next steps.",
     function() return db.compact end, function(v) db.compact = v or nil end)
   Check("Lock the window", nil, function() return db.locked end, function(v) db.locked = v or nil end)
@@ -3657,7 +3929,8 @@ ns.MakeSettings = function()
     function(v) db.minimapHidden = (not v) or nil; if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end end)
 
   -- dev76 (user): report a bug from here (right-click the minimap button), top right so it is easy to find
-  local bug = CreateFrame("Button", "DungeonRouteSettingsBug", panel, "UIPanelButtonTemplate")
+  local bug = S and S.Button(panel, nil, 130, 24, "DungeonRouteSettingsBug", true)
+    or CreateFrame("Button", "DungeonRouteSettingsBug", panel, "UIPanelButtonTemplate")
   bug:SetSize(130, 24)
   bug:SetPoint("TOPRIGHT", -20, -18)
   bug:SetText("Report a bug")
@@ -3665,7 +3938,10 @@ ns.MakeSettings = function()
 
   y = y - 6
   Action("Skip starting zone *", 20, 160, function() SkipStart() end)
-  Action("Window back to its spot", 190, 170, function() db.trackerPos = nil; PlaceLikeBlizz() end)
+  Action("Window spot and size back", 190, 170, function()
+    db.trackerPos, db.trackerW, db.trackerH, ui.scroll = nil, nil, nil, 0
+    PlaceLikeBlizz(); Refresh()
+  end)
   Action("Clear dungeon run times", 370, 170, function()
     if db.runs then wipe(db.runs) end
     notice("dungeon run times cleared.")
@@ -3690,14 +3966,20 @@ ns.MakeSettings = function()
     panel:SetParent(UIParent)
     panel:ClearAllPoints()
     panel:SetPoint("CENTER")
-    panel:SetSize(600, 640)
+    panel:SetSize(600, 712)
     panel:SetFrameStrata("DIALOG")
     if not panel.bg then
       panel.bg = panel:CreateTexture(nil, "BACKGROUND")
       panel.bg:SetAllPoints()
       panel.bg:SetColorTexture(0, 0, 0, 0.85)
-      local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
-      close:SetPoint("TOPRIGHT", -2, -2)
+      if S then
+        panel.bg:SetAlpha(0); S.Window(panel, 0)
+        S.CloseButton(panel)
+        bug:ClearAllPoints(); bug:SetPoint("TOPRIGHT", -40, -14)
+      else
+        local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -2, -2)
+      end
       panel:EnableMouse(true)
     end
     panel:Show()
@@ -3725,6 +4007,7 @@ ns.MakeCopyBox = function()
   f:SetFrameStrata("DIALOG")
   f:EnableMouse(true)
   f:Hide()
+  local S = ns.Skin
   local bg = f:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
   bg:SetColorTexture(0, 0, 0, 0.85)
@@ -3735,8 +4018,18 @@ ns.MakeCopyBox = function()
   eb:SetSize(420, 24)
   eb:SetPoint("TOP", 0, -34)
   eb:SetAutoFocus(false)
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 0, 0)
+  if S then
+    -- dev78: our panel, fonts, field and close button
+    f:SetSize(480, 86)
+    bg:SetAlpha(0); S.Window(f, 0)
+    S.Font(t, "head"); S.Color(t, "gold"); t:ClearAllPoints(); t:SetPoint("TOP", 0, -14)
+    eb:ClearAllPoints(); eb:SetPoint("TOP", 0, -42)
+    S.Input(eb)
+    S.CloseButton(f, function() f:Hide() end)
+  else
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+  end
   local text = ""
   eb:SetScript("OnEscapePressed", function() f:Hide() end)
   eb:SetScript("OnEnterPressed", function() f:Hide() end)
@@ -3766,7 +4059,8 @@ ns.MakeCopyBox()
 -- more reports. Addons can't open web pages or write the clipboard, so: the player writes what happened, presses
 -- "Copy report" (their text + BugLine, selected), Ctrl+C, then pastes it on GitHub or CurseForge. The link sits in
 -- its own box to copy as well.
-ns.BUG_URL = "github.com/Renovatioo/CrawlXP/issues"
+-- dev80 (user): reports go to the CurseForge comments, not GitHub (keeps the GitHub account out of sight)
+ns.BUG_URL = "www.curseforge.com/wow/addons/crawlxp/comments"
 ns.MakeBugBox = function()
   local MARK = "\n\n-- CrawlXP info --\n"
   local f = CreateFrame("Frame", "DungeonRouteBugBox", UIParent)
@@ -3786,8 +4080,16 @@ ns.MakeBugBox = function()
   local edge = f:CreateTexture(nil, "BORDER")
   edge:SetPoint("TOPLEFT", 0, 0); edge:SetPoint("TOPRIGHT", 0, 0); edge:SetHeight(2)
   edge:SetColorTexture(0.79, 0.64, 0.29, 1)
-  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 0, 0)
+  local S = ns.Skin
+  if S then
+    -- dev78: our panel and close button
+    bg:SetAlpha(0); edge:SetAlpha(0)
+    S.Window(f, 0)
+    S.CloseButton(f, function() f:Hide() end)
+  else
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+  end
 
   local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -14)
@@ -3828,7 +4130,8 @@ ns.MakeBugBox = function()
   local status = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   status:SetPoint("TOPLEFT", 164, -216)
   status:SetWidth(320); status:SetJustifyH("LEFT")
-  local copy = CreateFrame("Button", "DungeonRouteBugCopy", f, "UIPanelButtonTemplate")
+  local copy = S and S.Button(f, nil, 140, 24, "DungeonRouteBugCopy", true)
+    or CreateFrame("Button", "DungeonRouteBugCopy", f, "UIPanelButtonTemplate")
   copy:SetSize(140, 24)
   copy:SetPoint("TOPLEFT", 16, -212)
   copy:SetText("Copy report")
@@ -3836,9 +4139,9 @@ ns.MakeBugBox = function()
   local step3 = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   step3:SetPoint("TOPLEFT", 16, -250)
   step3:SetWidth(468); step3:SetJustifyH("LEFT")
-  step3:SetText("3. Paste it (Ctrl+V) as a new issue on GitHub, or in a comment on the addon's CurseForge page:")
+  step3:SetText("3. Open this page in your browser and paste the report (Ctrl+V) in a comment:")
   local link = CreateFrame("EditBox", "DungeonRouteBugLink", f, "InputBoxTemplate")
-  link:SetSize(330, 22)
+  link:SetSize(350, 22)
   link:SetPoint("TOPLEFT", 24, -286)
   link:SetAutoFocus(false)
   link:SetText(ns.BUG_URL)
@@ -3850,6 +4153,21 @@ ns.MakeBugBox = function()
   local lt = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   lt:SetPoint("LEFT", link, "RIGHT", 10, 0)
   lt:SetText("click, Ctrl+C")
+  if S then
+    S.Font(title, "big"); S.Color(title, "gold")
+    S.Font(step1, "body"); S.Color(step1, "text")
+    S.Font(step3, "body"); S.Color(step3, "text")
+    S.Font(info, "small"); S.Color(info, "sub")
+    S.Font(lt, "small"); S.Color(lt, "sub")
+    S.Font(status, "head"); S.Color(status, "turq")
+    S.Font(eb, "body")
+    boxbg:SetAlpha(0)
+    local box = CreateFrame("Frame", nil, f)
+    box:SetPoint("TOPLEFT", 16, -64); box:SetSize(468, 120)
+    box:SetFrameLevel(math.max(0, sf:GetFrameLevel() - 1))
+    S.Panel(box, "input", { corner = 8 })
+    S.Input(link)
+  end
 
   local ready = false   -- the box holds the finished report, selected
   local function Desc()
@@ -3879,7 +4197,7 @@ ns.MakeBugBox = function()
       C_Timer.After(0.1, function()
         status:SetText("Copied. Now step 3.")
         eb:ClearFocus()
-        notice("Bug report copied. Paste it on GitHub or CurseForge.")
+        notice("Bug report copied. Paste it in a comment on the CrawlXP CurseForge page.")
       end)
     end
   end)
@@ -3943,6 +4261,13 @@ ns.MakeMinimapButton = function()
   icon:SetTexture("Interface\\Icons\\INV_Misc_Map_01")
   icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   icon:SetPoint("TOPLEFT", 7, -6)
+  if ns.Skin then
+    -- dev78: our logo (round) in the button
+    icon:SetTexture(ns.Skin.PATH .. "LogoRound")
+    icon:SetTexCoord(0, 1, 0, 1)
+    icon:SetSize(20, 20)
+    icon:SetPoint("TOPLEFT", 6, -5)
+  end
   local border = b:CreateTexture(nil, "OVERLAY")
   border:SetSize(53, 53)
   border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")

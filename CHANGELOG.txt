@@ -1,6 +1,12 @@
 CrawlXP - change log (formerly Dungeon Route)
 =============================================
 
+0.4.0: CrawlXP gets its own look: a dark purple window with gold and turquoise, new step icons, buttons, fonts
+(DM Sans and Archivo Black) and a new minimap icon. You can drag the bottom-left corner to make the window wider
+or taller and scroll in it (right-click the corner to reset). New settings under "Window and arrow": how
+see-through the window background is (30-100%), and its colour: Purple, Black or Dark blue. "Report a bug"
+now copies the report and gives you the link to the CurseForge comments to paste it in.
+
 0.3.0: Dungeon Route is now called CrawlXP (several other addons were called Dungeon Route). The folder is
 CrawlXP and the commands are /cxp (the old /dr still works). Progress from Dungeon Route doesn't carry over by
 itself; the route finds your place from your quests and level. If the old addon is still installed, CrawlXP turns
