@@ -54,7 +54,7 @@ Commands
 --------
 /dr - show or hide the window          /dr settings - the settings page
 /dr route - the route list             /dr runs - XP per dungeon run (/dr runs clear)
-/dr status, /dr copy - the status line /dr bug - a line to copy into a bug report
+/dr status, /dr copy - the status line /dr bug - report a bug
 /dr help - all commands
 
 Good to know
@@ -63,7 +63,8 @@ Good to know
   for Horde: The Stockade and the Hall of Thanes.
 - Left out of 40-60: raid quests, the Upper Blackrock Spire key, level 60 gear chains, Scholomance.
 - Quest data comes from player recordings (QuestieDB) and XP and times are estimates, so some steps may be
-  off. Done moves past a step; /dr bug gives a line to paste into a bug report.
+  off. Done moves past a step. Found a bug? Right-click the minimap button, press "Report a bug" (or
+  type /dr bug), write what happened and copy the report to GitHub or the CurseForge comments.
 - The quest log holds 20 quests. Big dungeons (Blackrock Depths) need most of it; the window warns you.
 
 Credits and license

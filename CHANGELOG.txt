@@ -1,6 +1,10 @@
 Dungeon Route - change log
 ==========================
 
+0.2.1: first full release of the 0.2 line (same as 0.2.0, now the main download). New: a "Report a bug"
+button at the top right of the settings (right-click the minimap button) and /dr bug open a small window: write
+what happened, press "Copy report", Ctrl+C, and paste it on GitHub or in the CurseForge comments.
+
 0.2.0 (beta): the Horde route (Orc, Troll, Tauren, Undead, every class, 1-60), prep quests as soon as you can
 do them, Sunken Temple at 48, PvP realm notes, a settings page, a minimap button, the Status line for group
 leaders, a group check, passages for the arrow, follow-up quests handled, and many fixes from walking every
@@ -432,3 +436,8 @@ jumps around in the Route list, picks up and hands in quests out of order, level
 - Quests you leave behind (you jumped ahead or pressed Done on a dungeon with a quest unfinished) stay in
   "Other quests": once finished they say "Ready: hand in to <name> (<zone>)" (click points the arrow there),
   and the section header counts how many are ready. The hand-ins of that dungeon no longer wait for them.
+
+dev76: "Report a bug" button at the top right of the settings (right-click the minimap button). It opens a
+  window: write what went wrong, press "Copy report" (your text plus version, race, class, level, route step and
+  map position, selected), Ctrl+C, then paste it as a GitHub issue or a CurseForge comment. The link is in a box
+  you can copy too. /dr bug opens the same window. Nothing is sent by the addon.

@@ -3377,6 +3377,7 @@ ns.BugLine = BugLine
 function ns.BugReport()
   local line = BugLine()
   msg("for a bug report, copy this line (also shown in a box): " .. line)
+  if ns.OpenBugBox then ns.OpenBugBox() return end   -- dev76: the report window
   if StaticPopupDialogs and StaticPopup_Show then
     StaticPopupDialogs.DUNGEONROUTE_BUG = StaticPopupDialogs.DUNGEONROUTE_BUG or {
       text = "Dungeon Route: press Ctrl+C to copy this, then paste it into your bug report.",
@@ -3651,6 +3652,13 @@ ns.MakeSettings = function()
     function() return not db.minimapHidden end,
     function(v) db.minimapHidden = (not v) or nil; if ns.UpdateMinimapButton then ns.UpdateMinimapButton() end end)
 
+  -- dev76 (user): report a bug from here (right-click the minimap button), top right so it is easy to find
+  local bug = CreateFrame("Button", "DungeonRouteSettingsBug", panel, "UIPanelButtonTemplate")
+  bug:SetSize(130, 24)
+  bug:SetPoint("TOPRIGHT", -20, -18)
+  bug:SetText("Report a bug")
+  bug:SetScript("OnClick", function() if ns.OpenBugBox then ns.OpenBugBox() end end)
+
   y = y - 6
   Action("Skip starting zone *", 20, 160, function() SkipStart() end)
   Action("Window back to its spot", 190, 170, function() db.trackerPos = nil; PlaceLikeBlizz() end)
@@ -3750,6 +3758,147 @@ ns.MakeCopyBox = function()
 end
 ns.MakeCopyBox()
 
+-- dev76 (user): "Report a bug" from the settings (right-click the minimap button) or /dr bug, so people send
+-- more reports. Addons can't open web pages or write the clipboard, so: the player writes what happened, presses
+-- "Copy report" (their text + BugLine, selected), Ctrl+C, then pastes it on GitHub or CurseForge. The link sits in
+-- its own box to copy as well.
+ns.BUG_URL = "github.com/Renovatioo/DungeonRoute/issues"
+ns.MakeBugBox = function()
+  local MARK = "\n\n-- Dungeon Route info --\n"
+  local f = CreateFrame("Frame", "DungeonRouteBugBox", UIParent)
+  f:SetSize(500, 330)
+  f:SetPoint("CENTER", 0, 60)
+  f:SetFrameStrata("FULLSCREEN_DIALOG")
+  f:EnableMouse(true)
+  f:SetMovable(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  f:Hide()
+  if UISpecialFrames then table.insert(UISpecialFrames, "DungeonRouteBugBox") end   -- Escape closes it
+  local bg = f:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.04, 0.03, 0.08, 0.95)
+  local edge = f:CreateTexture(nil, "BORDER")
+  edge:SetPoint("TOPLEFT", 0, 0); edge:SetPoint("TOPRIGHT", 0, 0); edge:SetHeight(2)
+  edge:SetColorTexture(0.79, 0.64, 0.29, 1)
+  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", 0, 0)
+
+  local title = f:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 16, -14)
+  title:SetText("Report a bug")
+  local step1 = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  step1:SetPoint("TOPLEFT", 16, -42)
+  step1:SetWidth(468); step1:SetJustifyH("LEFT")
+  step1:SetText("1. What went wrong? (what you did, what you expected, what the window said)")
+
+  -- the text box (multi-line, scrolls)
+  local boxbg = f:CreateTexture(nil, "ARTWORK")
+  boxbg:SetPoint("TOPLEFT", 16, -64); boxbg:SetSize(468, 120)
+  boxbg:SetColorTexture(0, 0, 0, 0.6)
+  local sf = CreateFrame("ScrollFrame", "DungeonRouteBugScroll", f)
+  sf:SetPoint("TOPLEFT", 22, -68); sf:SetSize(456, 112)
+  local eb = CreateFrame("EditBox", "DungeonRouteBugEdit", sf)
+  eb:SetMultiLine(true)
+  eb:SetAutoFocus(false)
+  eb:SetFontObject(ChatFontNormal or GameFontHighlight)
+  eb:SetWidth(456); eb:SetHeight(112)
+  eb:SetMaxLetters(1500)
+  sf:SetScrollChild(eb)
+  sf:EnableMouse(true)
+  sf:SetScript("OnMouseDown", function() eb:SetFocus() end)
+  eb:SetScript("OnCursorChanged", function(_, _, cy, _, ch)
+    local top, h = sf:GetVerticalScroll() or 0, sf:GetHeight() or 112
+    cy = -(cy or 0)
+    if cy < top then sf:SetVerticalScroll(cy)
+    elseif cy + (ch or 14) > top + h then sf:SetVerticalScroll(cy + (ch or 14) - h) end
+  end)
+  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  local info = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  info:SetPoint("TOPLEFT", 16, -190)
+  info:SetWidth(468); info:SetJustifyH("LEFT")
+  info:SetText("Your version, race, class, level, route step and map position are added for you.")
+
+  local status = f:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  status:SetPoint("TOPLEFT", 164, -216)
+  status:SetWidth(320); status:SetJustifyH("LEFT")
+  local copy = CreateFrame("Button", "DungeonRouteBugCopy", f, "UIPanelButtonTemplate")
+  copy:SetSize(140, 24)
+  copy:SetPoint("TOPLEFT", 16, -212)
+  copy:SetText("Copy report")
+
+  local step3 = f:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  step3:SetPoint("TOPLEFT", 16, -250)
+  step3:SetWidth(468); step3:SetJustifyH("LEFT")
+  step3:SetText("3. Paste it (Ctrl+V) as a new issue on GitHub, or in a comment on the addon's CurseForge page:")
+  local link = CreateFrame("EditBox", "DungeonRouteBugLink", f, "InputBoxTemplate")
+  link:SetSize(330, 22)
+  link:SetPoint("TOPLEFT", 24, -286)
+  link:SetAutoFocus(false)
+  link:SetText(ns.BUG_URL)
+  -- the link box can't be typed in; clicking selects it for Ctrl+C
+  link:SetScript("OnTextChanged", function(self, user) if user then self:SetText(ns.BUG_URL); self:HighlightText() end end)
+  link:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+  link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  link:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  local lt = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  lt:SetPoint("LEFT", link, "RIGHT", 10, 0)
+  lt:SetText("click, Ctrl+C")
+
+  local ready = false   -- the box holds the finished report, selected
+  local function Desc()
+    local t = eb:GetText() or ""
+    local at = t:find(MARK, 1, true)
+    if at then t = t:sub(1, at - 1) end
+    return (t:gsub("^%s+", ""):gsub("%s+$", ""))
+  end
+  function ns.BugReportText(desc)
+    local line = ns.BugLine and ns.BugLine() or "?"
+    desc = (desc and desc ~= "") and desc or "(no description)"
+    return desc .. MARK .. line
+  end
+  copy:SetScript("OnClick", function()
+    local text = ns.BugReportText(Desc())
+    eb:SetText(text)
+    eb:SetFocus()
+    eb:HighlightText()
+    ready = true
+    status:SetText("2. Now press Ctrl+C")
+  end)
+  eb:SetScript("OnTextChanged", function(_, user)
+    if user and ready then ready = false; status:SetText("") end
+  end)
+  eb:SetScript("OnKeyDown", function(_, key)
+    if ready and key == "C" and IsControlKeyDown and IsControlKeyDown() then
+      C_Timer.After(0.1, function()
+        status:SetText("Copied. Now step 3.")
+        eb:ClearFocus()
+        notice("Bug report copied. Paste it on GitHub or CurseForge.")
+      end)
+    end
+  end)
+  link:SetScript("OnKeyDown", function(_, key)
+    if key == "C" and IsControlKeyDown and IsControlKeyDown() then
+      C_Timer.After(0.1, function() link:ClearFocus(); notice("Link copied.") end)
+    end
+  end)
+
+  function ns.OpenBugBox()
+    if InCombatLockdown and InCombatLockdown() then notice("bug report opens after combat.") return end
+    -- the box is on FULLSCREEN_DIALOG, above the game's options window, so that can stay open
+    -- (closing it from addon code risks taint)
+    f:Raise()
+    eb:SetText(Desc())   -- keep what was written, drop an old info block
+    ready = false
+    status:SetText("")
+    f:Show()
+    eb:SetFocus()
+  end
+end
+ns.MakeBugBox()
+
 -- dev68 (user): a minimap button like other addons have. Our own simple one (no library): a round button on the
 -- minimap's edge with the game's tracking border; left-click shows or hides the window, right-click opens the
 -- settings, drag moves it around the edge (angle saved in db.minimapAngle).
@@ -3805,7 +3954,7 @@ ns.MakeMinimapButton = function()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Dungeon Route", 1, 0.82, 0)
     GameTooltip:AddLine("Left-click: show or hide the window", 1, 1, 1)
-    GameTooltip:AddLine("Right-click: settings", 1, 1, 1)
+    GameTooltip:AddLine("Right-click: settings and bug report", 1, 1, 1)
     GameTooltip:AddLine("Drag: move around the minimap", 0.7, 0.7, 0.7)
     GameTooltip:Show()
   end)
