@@ -1,6 +1,25 @@
 CrawlXP - change log (formerly Dungeon Route)
 =============================================
 
+0.5.0: The big route update.
+- Levels 1-13 are new for every race: they follow PoleStar's starting routes (GPL-3.0), take WoW: Forever's new
+  starter quests too and walk less.
+- The dungeon route was rebuilt: one stop per dungeon, with its lead-up quests right before it, the run, then the
+  hand-ins. Every stop is at a level where you can take all its quests, and steps are in travel order.
+- Far pick-ups that cost more time than they pay are left out. The window says which; click one to do it anyway.
+- "Get the flight path" steps, only for flight paths you don't have yet.
+- Scarlet Monastery comes before Razorfen Downs, with its quests picked up before you repeat it.
+- XP to go, the number of repeat runs and the level ranges now use the game's real XP curve and quest XP recorded on
+  WoW: Forever (data from Efficient Games, CC BY 4.0).
+- A new hand-painted arrow. It is smaller and turns smoothly.
+- The arrow works for any quest in your log: click it under "Other quests", or pick it in the game's quest log or map
+  (/cxp follow turns the map part off).
+- Travel times only count a mount if your character really rides.
+- Jumping around in the route list no longer leaves pick-ups marked as done; a stop tells you what you skipped.
+- The status message for group leaders sounds more like a player.
+- Class quest chains are named in the route list, and more of the Paladin chains are on the route.
+New picture files: restart the game fully once after updating.
+
 0.4.1: Bosses and drops: in the route list, "Bosses" on a dungeon shows each boss with its portrait and the
 items it can drop (hover for the tooltip, shift-click for a chat link). Loot data from forever-db (GPL-3.0),
 refreshed with every release. Once a quest is in your log, the arrow now follows the game's own quest marker

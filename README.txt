@@ -14,13 +14,17 @@ How it goes
 -----------
 - Levels 1-12: normal questing in your race's starting zones, planned so you finish each area before you
   leave it. Already levelled another way? Route > "Skip starting zone".
-- Then dungeons only: Hall of Thanes at 13 and the Deadmines at 16 (Alliance), Ragefire Chasm at 13 and
-  Wailing Caverns at 16 (Horde), and so on to 60. The only open-world questing left is the quest chains that
-  lead to dungeon quests, done as soon as you can do them ("Sunken Temple: prep quests").
+- Then dungeons only: Hall of Thanes at 13 and the Deadmines at 16 (Alliance), Ragefire Chasm at 14 and
+  Wailing Caverns at 16 (Horde), and so on to 60. One stop per dungeon: the quest chains that lead to its
+  quests right before it, the run, the hand-ins. The only chain done early is Sunken Temple's.
 - Class quests for your class are part of the route.
-- When the next dungeon is still too high for you, the route says to repeat a dungeon: the one that gives
-  you the most XP per hour, from your own runs (see /cxp runs). Before you have runs it guesses from the
-  mobs' levels, on the careful side.
+- When the next dungeon is still too high for you, the route says to repeat a dungeon: the one you go to
+  next once you are a level under its range, unless that is a long trip while another fits right where you
+  are, or your own runs show another pays clearly more (see /cxp runs).
+- "Get the flight path" steps come up where the route brings you anyway, only for flight paths you do not
+  have. Open the flight master's map and the step ticks off.
+- A pick-up that is far away for what it pays, with the flight paths you know, is left out. The window says
+  which one; click it to do it anyway (or turn "Leave out far pick-ups" off in the settings).
 - "Go to <dungeon>" only comes once every quest for it is in your log. Quests you can only pick up after
   handing in an earlier part come after the run; the route comes back for them.
 - Higher-level character? The route starts where you are and leaves out dungeons you have outleveled.
@@ -40,8 +44,8 @@ Buttons: Done (mark a step done; right-click undoes), Route (the whole route, cl
 Status, Arrow (point the arrow at the step again), and the blue reload button (after installing a new
 version).
 
-Status: opens a box with a line for a group leader, like "Hi! Level 30 Retribution Paladin, DPS. I have all
-4 Razorfen Kraul quests." Press Ctrl+C, then Ctrl+V in a whisper and Enter. The addon never sends anything.
+Status: opens a box with a line for a group leader, like "hey! 30 ret pally dps, got all
+4 Razorfen Kraul quests. room for one more?" Press Ctrl+C, then Ctrl+V in a whisper and Enter. The addon never sends anything.
 
 Group: in a party at a dungeon stop, a short Group section shows who is missing that dungeon's quests
 ("Anna: missing 2", hover for the names). Only members who also run CrawlXP can answer.
@@ -80,7 +84,11 @@ Credits and license
 Quest data is derived from QuestieDB (https://github.com/Questie/QuestieDB), licensed under GPLv3. This
 addon is shared under the same license (GPLv3). It is not affiliated with Questie or Blizzard.
 Fonts: DM Sans and Archivo Black, under the SIL Open Font License (see the Fonts folder).
+Levels 1-13 of every race follow PoleStar's starting routes (https://github.com/fitzforge/polestar, GPL-3.0,
+Portions Copyright (c) 2026 The Polestar authors), cut at level 13 where CrawlXP's dungeon route takes over.
 Boss loot (Data_Loot.lua) is built from forever-db (https://github.com/foreverfraddons/forever-db), GPL-3.0,
 whose drop data is partly CC BY-SA 4.0 (Drop Tables contributors, https://github.com/valcheffnet/DropTables).
 Its licences are in the Licenses folder. Item and boss names are Blizzard's game data.
+Quest XP, quest levels and flight times: Data from Efficient Games (https://efficient.games), licensed under
+CC BY 4.0. The data was processed for this addon (see Licenses/eg-link).
 The changes of each test build are in CHANGELOG.txt.

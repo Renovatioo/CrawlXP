@@ -11,11 +11,13 @@ local lastWaypointKey, tomtomUid
 local playerClass, playerLevel
 local db, cdb
 
--- XP needed for each level (WoW: Forever uses the original curve)
-local XP_FOR = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400,
-  15900, 17400, 18900, 20400, 22100, 23700, 25400, 27100, 28900, 30700, 32700, 34600, 36600, 38700, 40800,
-  43000, 45300, 47600, 49900, 52300, 54800, 57300, 59800, 62400, 65100, 67800, 70600, 73400, 76200, 79100,
-  82000, 85000, 88000, 91100, 94200, 97400, 100600, 103800, 107100, 110500, 113900, 117300, 120800, 124300 }
+-- XP needed for each level. WoW: Forever uses Classic's curve unchanged: 4,084,700 XP from 1 to 60.
+-- (dev86: the table before this was too low from level 16 up, 47,600 for level 33 where the game asks 58,600.)
+local XP_FOR = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100,
+  11400, 12900, 14400, 16000, 17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700,
+  34000, 36400, 38900, 41400, 44300, 47400, 50800, 54500, 58600, 62800, 67100, 71600,
+  76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100,
+  141200, 147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
 
 local activeRun          -- {name=, start=, xp=, level=} while inside a dungeon
 local lastXP, lastMax, lastLevel
@@ -330,7 +332,7 @@ local function BuildRoute()
       for i, s in ipairs(leg.steps) do
         local keep = true
         if s.grp then keep = chosen[s.grp] == s.ids[1] end
-        local noIds = s.k == "go" or s.k == "grind"
+        local noIds = s.k == "go" or s.k == "grind" or s.k == "fp"
         local ids = noIds and {} or StepIds(s)
         if cdb.dungeonsOnly and not key and not leg.clsq and not noIds then
           -- dev66 setting "dungeon quests only": plain questing steps keep only dungeon prep quests
@@ -373,7 +375,11 @@ end
 -- the quest; until then the route does not wait for them
 local function Optional(id)
   local q = quests[id]
-  return q ~= nil and q.drop == true and not Accepted(id) and not TurnedIn(id)
+  if q == nil or Accepted(id) or TurnedIn(id) then return false end
+  -- dev85: a far pick-up that pays less than repeat runs would in the same time (ns.TripEval) is not waited for
+  -- either; it counts again the moment it is in your log
+  if ns.tripSkip and ns.tripSkip[id] then return true end
+  return q.drop == true
 end
 
 -- dev73: a quest you can only pick up once another quest is handed in (Leaders of the Fang after Nara Wildmane;
@@ -417,7 +423,11 @@ end
 
 function ns.Blocked(id)
   local q = quests[id]
-  if not q or (not q.pa and not q.po) or Accepted(id) then return false end
+  if not q or Accepted(id) then return false end
+  -- dev85: a dungeon quest that needs a higher level than you have is not asked for yet (the stop before the
+  -- dungeon levels you to where every quest can be taken; this is the safety net for a character off the plan)
+  if q.r and prepOf[id] and q.r > (UnitLevel("player") or 1) then return true end
+  if not q.pa and not q.po then return false end
   if q.pa then for _, p in ipairs(q.pa) do if not TurnedIn(p) then return true end end end
   if q.po then
     for _, p in ipairs(q.po) do if TurnedIn(p) then return false end end
@@ -490,11 +500,14 @@ end
 -- "until 98% into level 14"); the difference is a few hundred XP
 local function UntilLv(s)
   local u = s["until"] or 0
+  -- dev85: cu = { CLASS = level }: this class has a quest in the dungeon ahead that needs a higher level
+  if s.cu and playerClass and s.cu[playerClass] and s.cu[playerClass] > u and not (cdb and cdb.skipClass) then u = s.cu[playerClass] end
   local w = math.floor(u + 0.5)
   if math.abs(u - w) <= 0.1 then return w end
   return u
 end
 
+function ns.UntilOf(s) return UntilLv(s) end      -- for the test route walker
 local GrindShort   -- dev57, defined after Pick
 local function StepDone(r)
   if cdb.done[r.key] then return true end
@@ -512,6 +525,8 @@ local function StepDone(r)
     return true
   elseif k == "go" then
     return InDungeon(r.s.who ~= "" and r.s.who or r.leg.name) or LegQuestsDone(r.leg)
+  elseif k == "fp" then
+    return ns.FpDone(r.s)
   elseif k == "loot" then
     for _, id in ipairs(ids) do
       if Finished(id) or TurnedIn(id) then return true end
@@ -540,8 +555,16 @@ local function FindCurrent()
   liveCache = nil
   -- at the level cap (60) the leveling route is finished
   if (ns.maxLevel or 40) >= 60 and (UnitLevel("player") or 1) >= ns.maxLevel then return end
-  for i, r in ipairs(route) do
-    if not StepDone(r) then current = i; return end
+  for pass = 1, 2 do
+    current = nil
+    for i, r in ipairs(route) do
+      if not StepDone(r) then current = i; break end
+    end
+    -- dev85: on a new stop (or with new flight paths, a new level) the far pick-ups are weighed once; when that
+    -- changes what is left out, look again
+    if pass == 2 or not current or not ns.TripEval then return end
+    local ok, changed = pcall(ns.TripEval, route[current].leg)
+    if not ok or not changed then return end
   end
 end
 
@@ -585,7 +608,11 @@ end
 -- rough pug clear) x2 for elites x1.4 group bonus / 5 players, mob level = middle of the dungeon's range,
 -- x0.6 (Forever pays 60% of Classic kill XP in dungeons since 8 Nov). Same model as tools/dev18/route_sim.py.
 local RUN_KILLS = { ["Alcaz Prison"] = 150, ["Blackfathom Deeps"] = 150, ["Blackmaw Hold"] = 180, ["Blackrock Depths"] = 440, ["Blackrock Spire"] = 240, ["City of Dalaran"] = 140, ["Dire Maul"] = 360, ["Excavation Site: Wetlands"] = 130, ["Gnomeregan"] = 220, ["Krol'dok Stronghold"] = 150, ["Maraudon"] = 280, ["Razorfen Downs"] = 170, ["Razorfen Kraul"] = 170, ["Scarlet Monastery"] = 440, ["Scholomance"] = 280, ["Shadowfang Keep"] = 140, ["Stratholme"] = 340, ["Sunken Temple"] = 260, ["The Deadmines"] = 140, ["The Drowned City"] = 140, ["The Hall of Thanes"] = 90, ["The Shaper's Terrace"] = 160, ["The Stockade"] = 120, ["Uldaman"] = 220, ["Zul'Farrak"] = 240,
-  ["Ragefire Chasm"] = 80, ["Wailing Caverns"] = 170, ["Ruins of Lordaeron"] = 130 }
+  ["Ragefire Chasm"] = 80, ["Wailing Caverns"] = 170, ["Ruins of Lordaeron"] = 130,
+  -- dev85: Scarlet Monastery's wings are repeat options of their own
+  ["Scarlet Monastery (Graveyard)"] = 80, ["Scarlet Monastery (Library)"] = 110, ["Scarlet Monastery (Armory)"] = 120,
+  ["Scarlet Monastery (Cathedral)"] = 130 }
+function ns.RunKills(o) return (o.w and RUN_KILLS[o.n .. " (" .. o.w .. ")"]) or RUN_KILLS[o.n] end
 local function MobXP(p, m)
   local base = 45 + 5 * p
   if m >= p then return base * (1 + 0.05 * math.min(m - p, 4)) end
@@ -598,33 +625,105 @@ end
 local function EstRunXP(o, level)
   if not (o and o.lo and o.hi) then return nil end
   -- minus 20% on purpose (user): better to plan a run too many than to come up short
-  return (RUN_KILLS[o.n] or 100) * 2 * 1.4 / 5 * MobXP(level, (o.lo + o.hi) / 2) * 0.6 * 0.8
+  return (ns.RunKills(o) or 100) * 2 * 1.4 / 5 * MobXP(level, (o.lo + o.hi) / 2) * 0.6 * 0.8
 end
 ns.EstRunXP = EstRunXP
 
 local LegTitle
+-- dev85 (user): "when you can do dungeons, you should try to be in at least the orange area. Not red, but orange,
+-- so people still want to go with you" and "grind the next dungeon, then one last run with all its quests".
+-- A dungeon fits from one level under its group-finder range (its mobs are orange then) to the top of it.
+-- Choice: the dungeon the route goes to next (s.nxt) as soon as it fits and is not a long trip further than an
+-- option right where you are, unless a dungeon you measured pays clearly more per hour than you measured
+-- there; else the best measured; else the highest one that fits and is not a long trip further.
+-- Scarlet Monastery's wings are options of their own (o.w).
 local function Pick(s, atLevel)
   if not s.opts or #s.opts == 0 then return { n = s.who, z = s.z, m = s.m, x = s.x, y = s.y } end
   local level = atLevel or UnitLevel("player") or 1
   local cands = {}
+  -- fits: you are inside its group-finder range; the dungeon the route goes to next also one level under it
+  local function fits(o)
+    return level <= o.hi and (o.lo <= level or (o.n == s.nxt and o.lo <= level + 1))
+  end
   for _, o in ipairs(s.opts) do
     -- fits your level, or you have already run it near your level (then it is clearly doable)
-    if (o.lo <= level + 1 and level + 1 <= o.hi) or Rate(o.n, level) then cands[#cands + 1] = o end
+    if fits(o) or Rate(o.n, level) then cands[#cands + 1] = o end
   end
-  if #cands == 0 then cands = s.opts end
+  if #cands == 0 then
+    -- nothing fits (a character far off the plan): the options closest to your level
+    local gap
+    for _, o in ipairs(s.opts) do
+      local g = (level < o.lo) and (o.lo - level) or (level - o.hi)
+      if not gap or g < gap then gap = g end
+    end
+    for _, o in ipairs(s.opts) do
+      local g = (level < o.lo) and (o.lo - level) or (level - o.hi)
+      if g == gap then cands[#cands + 1] = o end
+    end
+  end
   local best, bestRate
   for _, o in ipairs(cands) do
     local rate = Rate(o.n, level)
-    if rate and (not bestRate or rate > bestRate) then best, bestRate = o, rate end
+    if rate and (not bestRate or rate > bestRate or (rate == bestRate and o.lo > best.lo and fits(o))) then best, bestRate = o, rate end
   end
-  if not best then
-    -- nothing measured yet: the dungeon whose mobs sit a few levels above you gives the most XP per kill
+  -- the dungeon ahead, when it fits (its highest wing that fits)
+  local ahead
+  if s.nxt then
     for _, o in ipairs(cands) do
-      local d = math.abs((o.lo + o.hi) / 2 - (level + 3))
-      if not best or d < math.abs((best.lo + best.hi) / 2 - (level + 3)) then best = o end
+      if o.n == s.nxt and fits(o) and (not ahead or o.lo > ahead.lo) then ahead = o end
     end
   end
+  -- the nearest option from where you stand (nil when the map can't tell)
+  local near
+  for _, o in ipairs(cands) do
+    local t = ns.OptSecs and ns.OptSecs(o)
+    if t and (not near or t < near) then near = t end
+  end
+  if ahead then
+    -- (user) "let's skip all the running as much as possible": not when it is a long trip further than an
+    -- option right here; you go there once, with its quests, when the repeats are done
+    local ta = ns.OptSecs and ns.OptSecs(ahead)
+    local farAhead = near and ta and ta > near + 900
+    local ra = Rate(ahead.n, level)
+    if not farAhead and (not best or best.n == ahead.n or not ra or ra >= 0.85 * bestRate) then return ahead, cands end
+  end
+  if not best then
+    -- nothing measured yet: the highest dungeon whose mobs are orange for you, not red
+    -- ... and not a long trip away when a closer one fits too (user: Shadowfang Keep or the Deadmines "depending
+    -- on the flight paths"): more than 15 minutes further than the nearest is left for when you have run it once
+    for _, o in ipairs(cands) do
+      local t = ns.OptSecs and ns.OptSecs(o)
+      local far = near and t and t > near + 900
+      if fits(o) and not far and (not best or o.lo > best.lo) then best = o end
+    end
+    if not best then
+      for _, o in ipairs(cands) do
+        local t = ns.OptSecs and ns.OptSecs(o)
+        if not (near and t and t > near + 900) and (not best or o.lo > best.lo) then best = o end
+      end
+    end
+    best = best or cands[1]
+  end
   return best, cands
+end
+-- "Scarlet Monastery (Library)"
+function ns.PickName(o) return o and (o.n .. (o.w and (" (" .. o.w .. ")") or "")) or "" end
+-- seconds from where you stand to a repeat option's entrance, with the flight paths you know (kept for a minute)
+function ns.OptSecs(o)
+  if not (ns.TravelSecs and o and o.m and C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+  local now = GetTime and GetTime() or 0
+  ns.optSecs = ns.optSecs or {}
+  local c = ns.optSecs[o]
+  if c and now - c.at < 60 then return c.t end
+  local m = C_Map.GetBestMapForUnit("player")
+  local pos = m and C_Map.GetPlayerMapPosition(m, "player")
+  local t
+  if pos then
+    local px, py = pos:GetXY()
+    if px and py then t = ns.TravelSecs({ m = m, x = px * 100, y = py * 100 }, o) end
+  end
+  ns.optSecs[o] = { at = now, t = t }
+  return t
 end
 
 -- dev57 (user): when a repeat step has only a bar or two left, another full run is not worth it. With less
@@ -687,6 +786,10 @@ local function StepText(r)
       if q and q.r and q.r > need and not Accepted(id) then need = q.r end
     end
     local lvl = UnitLevel("player") or 1
+    if s.opt then
+      -- dev85 (user): a pick-up that is not always there (Lonebrow's Journal): look, and move on if it isn't
+      return "If it's there: " .. Names(ids), Where(s) .. "\n|cffaaaaaaNot there? Press Done and the route moves on without it.|r"
+    end
     return "Accept: " .. Names(ids) .. (need > lvl and string.format("  |cffff8000(needs level %d)|r", need) or ""), Where(s)
   elseif s.k == "do" then
     -- live progress from your quest log; the quest text when there is nothing to count
@@ -775,7 +878,10 @@ local function StepText(r)
     local n = s.count or 1
     return string.format("Loot: %s%s", s.who, n > 1 and string.format(" (%d/%d)", have, n) or ""),
       string.format("In %s, for %s. %s", s.z or "?", Names(ids), s.note or "")
-  elseif s.k == "inside" then return "Inside, pick up: " .. Names(ids), "Starts from an NPC or a dropped item in the dungeon"
+  elseif s.k == "inside" then return "Inside, pick up: " .. Names(ids), (s.who and s.who ~= "") and s.who or "Starts from an NPC or a dropped item in the dungeon"
+  elseif s.k == "fp" then
+    return "Get the flight path: " .. (s.who or "?"),
+      (s.npc and ("Talk to " .. s.npc .. " - ") or "") .. Where({ who = s.z, x = s.x, y = s.y }) .. "\n|cffaaaaaaYou come through here anyway; later trips can fly.|r"
   elseif s.k == "grind" then
     local short, left, kills, needLv = GrindShort(r)
     if short == "kill" then
@@ -801,9 +907,10 @@ local function StepText(r)
         info = "Not measured yet; picked by mob level."
       end
     end
-    local others = {}
+    local others, seenOpt = {}, {}
     for _, o in ipairs(cands or {}) do
-      if o ~= best and o.n ~= best.n then
+      if o ~= best and o.n ~= best.n and not seenOpt[o.n] then
+        seenOpt[o.n] = true
         local r2 = Rate(o.n, level)
         others[#others + 1] = o.n .. (r2 and string.format(" %d XP/hour", r2) or " (not measured, try one run)")
       end
@@ -811,8 +918,12 @@ local function StepText(r)
     if #others > 0 then info = info .. "\nOther options: " .. table.concat(others, ", ") end
     local untilText = (target == math.floor(target)) and string.format("level %d", target)
       or string.format("%d%% into level %d", math.floor((target - math.floor(target)) * 100 + 0.5), math.floor(target))
-    return string.format("Repeat %s until %s", best.n, untilText),
-      string.format("%d XP to go. %s", need, info)
+    local why = ""
+    if s.nxt and best.n == s.nxt then
+      why = "\n|cffaaaaaaIt is your next dungeon: its last run is the one with all its quests.|r"
+    end
+    return string.format("Repeat %s until %s", ns.PickName(best), untilText),
+      string.format("%d XP to go. %s%s", need, info, why)
   elseif s.k == "run" then
     local lines = {}
     for _, id in ipairs(ids) do
@@ -848,9 +959,18 @@ arrowShine:SetAllPoints()
 -- dev32/dev33: a 3D crystal-glass arrow pre-rendered at 64 angles (8x8 sheet of 128px cells): body we tint + untinted shine,
 -- outline and shadow. The flat Arrow.tga is the fallback.
 local SHEET_N, SHEET_COLS = 64, 8
-local arrowSheet = arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowSheet") ~= false
+-- dev92 (user picked it): the hand-painted crystal arrow in a gold frame, one picture that is turned. The grey
+-- crystal is tinted, the gold frame on top is not. The 3D sheet and the flat arrow stay as fallbacks.
+ns.arrowGem = arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowGem") ~= false
+  and arrowShine:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowGemFrame") ~= false
+local arrowSheet = (not ns.arrowGem) and arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowSheet") ~= false
   and arrowShine:SetTexture("Interface\\AddOns\\CrawlXP\\ArrowSheetShine") ~= false
-if arrowSheet then
+if ns.arrowGem then
+  -- a slim arrow: drawn a little larger than the frame so it reads as well as the old one
+  for _, t in ipairs({ arrowTex, arrowShine }) do
+    t:ClearAllPoints(); t:SetPoint("CENTER", arrow, "CENTER", 0, 0); t:SetSize(88, 88)   -- dev93 (user: "a little big"): the arrow is 73 px long, inside the 84 px frame
+  end
+elseif arrowSheet then
   arrowTex:SetTexCoord(0, 1 / SHEET_COLS, 0, 1 / SHEET_COLS)
   arrowShine:SetTexCoord(0, 1 / SHEET_COLS, 0, 1 / SHEET_COLS)
 elseif arrowTex:SetTexture("Interface\\AddOns\\CrawlXP\\Arrow") == false then
@@ -868,6 +988,13 @@ local function TurnArrow(rel)
     local l, t = c / SHEET_COLS, r / SHEET_COLS
     arrowTex:SetTexCoord(l, l + 1 / SHEET_COLS, t, t + 1 / SHEET_COLS)
     arrowShine:SetTexCoord(l, l + 1 / SHEET_COLS, t, t + 1 / SHEET_COLS)
+  elseif ns.arrowGem then
+    -- dev95 (user: "if I turn fast, it stays for like 2 seconds"): turned by its texture coordinates, like the
+    -- sheet arrow always was, instead of SetRotation
+    local c, s = math.cos(rel) * 0.5, math.sin(rel) * 0.5
+    local ulx, uly, llx, lly = 0.5 - c + s, 0.5 - s - c, 0.5 - c - s, 0.5 - s + c
+    arrowTex:SetTexCoord(ulx, uly, llx, lly, 1 - llx, 1 - lly, 1 - ulx, 1 - uly)
+    arrowShine:SetTexCoord(ulx, uly, llx, lly, 1 - llx, 1 - lly, 1 - ulx, 1 - uly)
   else
     arrowTex:SetRotation(rel)
     arrowShine:SetRotation(rel)
@@ -879,10 +1006,10 @@ local function ShowArrowTex(on)
   if on and arrowShine.ok then arrowShine:Show() else arrowShine:Hide() end
 end
 local arrowTitle = arrow:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-arrowTitle:SetPoint("BOTTOM", arrow, "TOP", 0, 2)
+arrowTitle:SetPoint("BOTTOM", arrow, "TOP", 0, ns.arrowGem and 6 or 2)   -- dev93: room between the arrow and its texts
 arrowTitle:SetWidth(260)
 local arrowDist = arrow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-arrowDist:SetPoint("TOP", arrow, "BOTTOM", 0, -2)
+arrowDist:SetPoint("TOP", arrow, "BOTTOM", 0, ns.arrowGem and -6 or -2)
 if ns.Skin then -- dev78: our fonts, the distance in gold like the promo
   ns.Skin.Font(arrowTitle, "entry"); ns.Skin.Color(arrowTitle, "text")
   ns.Skin.Font(arrowDist, "head", 14); ns.Skin.Color(arrowDist, "gold")
@@ -968,7 +1095,8 @@ local function BuildTravel()
     if ca and cb then
       local A = { kind = l.kind, n = l.a.n, c = ca, wx = ax, wy = ay, secs = l.secs, z = ns.ZoneOf(l.a.m) }
       local B = { kind = l.kind, n = l.b.n, c = cb, wx = bx, wy = by, secs = l.secs, z = ns.ZoneOf(l.b.m) }
-      A.to, B.to = B, A
+      A.to = B
+      if not l.oneway then B.to = A end       -- dev85: the Menethil > Southshore > Auberdine boat sails one way round
       nodes[#nodes + 1] = A; nodes[#nodes + 1] = B
       if A.z and B.z then ns.linked[A.z .. ":" .. B.z] = true; ns.linked[B.z .. ":" .. A.z] = true end
     end
@@ -1008,6 +1136,18 @@ local function LearnTaxi()
   local nodes = BuildTravel()
   if not nodes then return end
   cdb.taxi = cdb.taxi or {}
+  -- dev85: the flight master you are standing at is one you know now, whatever the client's language calls it
+  local pcont, pwx, pwy = PlayerWorld()
+  if pcont then
+    local nearest, nd
+    for _, n in ipairs(nodes) do
+      if n.kind == "fp" and n.c == pcont then
+        local d = math.sqrt((n.wx - pwx) ^ 2 + (n.wy - pwy) ^ 2)
+        if d <= 60 and (not nd or d < nd) then nearest, nd = n, d end
+      end
+    end
+    if nearest then cdb.taxi[nearest.n] = true end
+  end
   local list = {}
   local mapID = GetTaxiMapID and GetTaxiMapID()
   if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes and mapID then
@@ -1037,12 +1177,42 @@ ns.LearnTaxi = LearnTaxi
 
 local function Dist(a, b) return math.sqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2) end
 
+-- dev90 (user: "That could be a problem. Not for my paladin. But for others."): riding speed used to count for
+-- everyone from level 40. In WoW: Forever riding is bought (Apprentice Riding at 40, about 90 gold), so many
+-- characters walk well past 40. A character rides when the game says it knows a riding spell, or when the
+-- addon has seen it on a mount (a class mount, another client language). Remembered per character. The fast
+-- riding at 60 is not looked at: the route ends there (user: "I don't think fast riding is needed").
+ns.RIDING_SPELLS = { 33388, 33391 }   -- Apprentice Riding (40), Journeyman Riding (60)
+function ns.Rides()
+  if not cdb then return false end
+  if cdb.rides then return true end
+  local how
+  if IsMounted and IsMounted() and not (UnitOnTaxi and UnitOnTaxi("player")) then how = "mounted" end
+  if not how then
+    for _, id in ipairs(ns.RIDING_SPELLS) do
+      for _, f in ipairs({ IsPlayerSpell or false, IsSpellKnown or false,
+          (C_SpellBook and C_SpellBook.IsSpellKnown) or false }) do
+        if f then
+          local ok, known = pcall(f, id)
+          if ok and known then how = "spell" break end
+        end
+      end
+      if how then break end
+    end
+  end
+  if not how then return false end
+  cdb.rides = how
+  ns.tripSig = nil   -- far pick-ups are weighed again, now at riding speed
+  notice("riding noted: travel times now count your mount.")
+  return true
+end
+
 -- fastest way from (pc, px, py) to (tc, tx, ty); nil when walking straight there is about as fast
-local function PlanTravel(pc, px, py, tc, tx, ty, tzArg)
+local function PlanTravel(pc, px, py, tc, tx, ty, tzArg, pzArg)
   local nodes = BuildTravel()
   if not nodes then return nil end
-  local run = RUN_SPEED * (((UnitLevel("player") or 1) >= 40) and 1.6 or 1)
-  local pz = C_Map.GetBestMapForUnit and ns.ZoneOf(C_Map.GetBestMapForUnit("player"))
+  local run = RUN_SPEED * (ns.Rides() and 1.6 or 1)
+  local pz = pzArg or (C_Map.GetBestMapForUnit and ns.ZoneOf(C_Map.GetBestMapForUnit("player")))
   local tz = tzArg or (target and ns.ZoneOf(target.m))
   local start, goal = { c = pc, wx = px, wy = py, z = pz }, { c = tc, wx = tx, wy = ty, z = tz }
   -- dev71: walking from one zone into another counts three times as long when a passage out of one of the two
@@ -1080,7 +1250,11 @@ local function PlanTravel(pc, px, py, tc, tx, ty, tzArg)
     for _, v in ipairs(use) do
       if v ~= u and v.c == u.c then
         relax(v, walk(u, v), "walk")
-        if u.kind == "fp" and v.kind == "fp" then relax(v, Dist(u, v) * 1.3 / FLY_SPEED + 20, "fly") end
+        if u.kind == "fp" and v.kind == "fp" then
+          -- dev85: the real flight time when players recorded it (TravelData, EG Link), else by distance
+          local fs = ns.FlightSecs and ns.FlightSecs(u.n, v.n)
+          relax(v, (fs or Dist(u, v) * 1.3 / FLY_SPEED) + 20, "fly")
+        end
       end
     end
   end
@@ -1105,6 +1279,48 @@ local function PlanTravel(pc, px, py, tc, tx, ty, tzArg)
   return nil
 end
 ns.PlanTravel = PlanTravel
+
+-- dev85: seconds between two places on the map ({ m, x, y } in map percent) with the flight paths you know
+function ns.FlightSecs(a, b)
+  local T = ns.flightSecs and ns.flightSecs[UnitFactionGroup("player") or ""]
+  if not T then return nil end
+  return T[a .. ">" .. b] or T[b .. ">" .. a]
+end
+function ns.TravelSecs(a, b)
+  if not (a and b and a.m and b.m and a.x and b.x) then return nil end
+  local ac, ax, ay = World(a.m, a.x / 100, a.y / 100)
+  local bc, bx, by = World(b.m, b.x / 100, b.y / 100)
+  if not ac or not bc then return nil end
+  ns.travelDebug = nil
+  PlanTravel(ac, ax, ay, bc, bx, by, ns.ZoneOf(b.m), ns.ZoneOf(a.m))
+  local d = ns.travelDebug
+  if not d or not d.best or d.best == math.huge then return nil end
+  return d.best
+end
+
+-- dev85 (user): "get the flight paths when you're passing anyway". A flight path step is done when you know
+-- the flight path. What you know is read when you open a flight master's map; until a map of that continent
+-- was opened with the addon on we can't tell, and the step is not asked for.
+function ns.FpDone(s)
+  if not cdb or not s or not s.who then return true end
+  if KnownFP(s.who) then return true end
+  -- tq: the quests that bring you there. When none of them is still to do (left out, done, not for your class),
+  -- there is nothing to come here for
+  if s.tq then
+    local need = false
+    for _, id in ipairs(s.tq) do
+      if ClassOk(id) and not TurnedIn(id) and not Optional(id) and not ns.Blocked(id) then need = true break end
+    end
+    if not need then return true end
+  end
+  -- only a flight point the addon can tick off itself is asked for (the flight map must be readable here)
+  local nodes = BuildTravel()
+  if not nodes then return true end
+  for _, n in ipairs(nodes) do
+    if n.kind == "fp" and n.n == s.who then return false end
+  end
+  return true
+end
 
 local function TravelText(p, near)
   local from, to = p.from.n, p.to.n
@@ -1140,8 +1356,9 @@ end
 
 local elapsedArrow = 0
 arrow:SetScript("OnUpdate", function(self, el)
+  -- dev95: the painted arrow turns smoothly, so it is turned every frame (the sheet arrow has 64 steps: 20 a second)
   elapsedArrow = elapsedArrow + el
-  if elapsedArrow < 0.05 then return end
+  if elapsedArrow < 0.05 and not ns.arrowGem then return end
   elapsedArrow = 0
   if not target then self:Hide() return end
   local pc, px, py, ex, ey, nx, ny = PlayerWorld()
@@ -1193,7 +1410,9 @@ end)
 local function SetArrowTarget(t)
   target = t
   if not t or db.arrowHidden then arrow:Hide() return end
-  arrowTitle:SetText(t.title or "")
+  -- dev94 (user: "I already know from the right side... I don't need it everywhere"): the route's own step is
+  -- named in the window, so the arrow only names a quest you picked yourself
+  arrowTitle:SetText(t.step and "" or t.title or "")
   arrow:Show()
 end
 
@@ -1201,8 +1420,8 @@ end
 -- Waypoint: our own arrow, the game's map pin, and TomTom only if you turn it on
 ----------------------------------------------------------------------
 -- dev82: point our arrow, the game's map pin and (if on) TomTom at a place; x, y are 0..1
-function ns.PointAt(m, x, y, title)
-  SetArrowTarget({ m = m, x = x, y = y, title = title })
+function ns.PointAt(m, x, y, title, step)
+  SetArrowTarget({ m = m, x = x, y = y, title = title, step = step })
   if db.useTomTom and TomTom and TomTom.AddWaypoint then
     if tomtomUid and TomTom.RemoveWaypoint then pcall(TomTom.RemoveWaypoint, TomTom, tomtomUid) end
     local ok, uid = pcall(TomTom.AddWaypoint, TomTom, m, x, y,
@@ -1223,15 +1442,51 @@ end
 -- those... the only time we need our own coordinates is where we pick up the quest." For a quest in your log the
 -- arrow asks the game where its marker is (objective area, or the turn-in once done); our own spot is only the
 -- fallback, and is still used for picking quests up. All calls are guarded: what this client offers is checked.
-function ns.GamePoint(id)
+-- dev89 (user: "It only tracks the quests in our lists, not the quest in my quest log"): the game lists a
+-- quest's marker on the quest's own zone map only. When it doesn't name that map, or you are in another zone,
+-- every zone map is asked. The map a quest was found on is remembered; a miss is not asked again for a while.
+ns.qMap, ns.qMiss = {}, {}
+function ns.ZoneMaps()
+  if ns.zoneMaps then return ns.zoneMaps end
+  local seen, out, listed = {}, {}, false
+  local function add(m)
+    if type(m) == "number" and m > 0 and not seen[m] then seen[m] = true; out[#out + 1] = m end
+  end
+  if C_Map and C_Map.GetMapInfo and C_Map.GetMapChildrenInfo and C_Map.GetBestMapForUnit then
+    local top, guard = C_Map.GetBestMapForUnit("player"), 0
+    while top and guard < 8 do
+      local info = C_Map.GetMapInfo(top)
+      if not info or not info.parentMapID or info.parentMapID == 0 then break end
+      top = info.parentMapID; guard = guard + 1
+    end
+    if top then
+      local ok, kids = pcall(C_Map.GetMapChildrenInfo, top, 3, true)   -- 3: the zone maps, on every continent
+      if ok and type(kids) == "table" then
+        for _, k in ipairs(kids) do add(k.mapID); listed = true end
+      end
+    end
+  end
+  -- and every map our own data uses (also where the game could not list its zones)
+  for _, T in pairs(ns.travelByFaction or {}) do
+    for _, f in ipairs(T.fp or {}) do add(f.m) end
+  end
+  if ns.travel then for _, f in ipairs(ns.travel.fp or {}) do add(f.m) end end
+  for _, leg in ipairs(legs) do
+    for _, st in ipairs(leg.steps or {}) do
+      add(st.m)
+      for _, o in ipairs(st.opts or {}) do add(o.m) end
+    end
+  end
+  if listed then ns.zoneMaps = out end   -- kept once the game's own list is in
+  return out
+end
+
+-- where the game's own marker for a quest in your log is: map, x, y (0..1), source. scan: ask every zone now.
+function ns.GamePoint(id, scan)
   if not id then return nil end
   local QL = C_QuestLog
-  -- 1) the map the game puts the quest's marker on, and the marker there
-  local qm
-  if GetQuestUiMapID then
-    local ok, m = pcall(GetQuestUiMapID, id)
-    if ok and m and m > 0 then qm = m end
-  end
+  local tr = { id = id }
+  ns.gpTrace = tr
   local function onMap(m)
     if not (QL and QL.GetQuestsOnMap and m) then return nil end
     local ok, list = pcall(QL.GetQuestsOnMap, m)
@@ -1241,29 +1496,65 @@ function ns.GamePoint(id)
       end
     end
   end
-  if qm then
-    local x, y = onMap(qm)
-    if x then return qm, x, y, "map" end
+  local function found(m, x, y, how, keep)
+    tr.src = how
+    if keep then ns.qMap[id] = m; ns.qMiss[id] = nil end
+    return m, x, y, how
+  end
+  -- 0) the map it was on last time
+  local cm = ns.qMap[id]
+  if cm then
+    local x, y = onMap(cm)
+    if x then return found(cm, x, y, "map", true) end
+  end
+  -- 1) the map the game puts the quest's marker on, and the marker there
+  -- (asked twice: the quest's own map first, then the game's default answer, which can be the map of a boat or
+  -- a portal on the way there)
+  if GetQuestUiMapID then
+    local last
+    for pass = 1, 2 do
+      local ok, m
+      if pass == 1 then ok, m = pcall(GetQuestUiMapID, id, true) else ok, m = pcall(GetQuestUiMapID, id) end
+      if pass == 1 then tr.qm = ok and (m or -1) or -2 end
+      if ok and type(m) == "number" and m > 0 and m ~= cm and m ~= last then
+        last = m
+        local x, y = onMap(m)
+        if x then return found(m, x, y, "map", true) end
+      end
+    end
   end
   -- 2) the map you are on, then the zone it belongs to (a cave or a town inside a zone)
   local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  tr.here = here
   local m, hops = here, 0
   while m and hops < 3 do
     local x, y = onMap(m)
-    if x then return m, x, y, "here" end
+    if x then return found(m, x, y, "here", true) end
     local info = C_Map.GetMapInfo and C_Map.GetMapInfo(m)
     m = info and info.mapType and info.mapType > 3 and info.parentMapID or nil
     hops = hops + 1
   end
-  -- 3) the older call, relative to the map you are on
+  -- 3) every zone map: the quest is somewhere else and the game did not say where
+  local now = GetTime and GetTime() or 0
+  if scan or not ns.qMiss[id] or now - ns.qMiss[id] >= 20 then
+    local n = 0
+    for _, zm in ipairs(ns.ZoneMaps()) do
+      n = n + 1
+      local x, y = onMap(zm)
+      if x then tr.scan = n return found(zm, x, y, "scan", true) end
+    end
+    tr.scan = n
+    ns.qMiss[id] = now
+  end
+  -- 4) the older call, relative to the map you are on
   if QuestPOIGetIconInfo and here then
     local ok, _, x, y = pcall(QuestPOIGetIconInfo, id)
-    if ok and x and y and (x > 0 or y > 0) then return here, x, y, "poi" end
+    if ok and x and y and (x > 0 or y > 0) then return found(here, x, y, "poi") end
   end
-  -- 4) the next stop on the way, when the quest is somewhere else (a boat or a portal first)
+  -- 5) the next stop on the way, when the quest is somewhere else (a boat or a portal first)
   if QL and QL.GetNextWaypoint then
     local ok, wm, x, y = pcall(QL.GetNextWaypoint, id)
-    if ok and wm and x and y and (x > 0 or y > 0) then return wm, x, y, "next" end
+    if ok and wm and x and y and (x > 0 or y > 0) then return found(wm, x, y, "next") end
   end
   return nil
 end
@@ -1284,6 +1575,7 @@ end
 local function SetWaypoint(r)
   if not r then SetArrowTarget(nil) return end
   -- dev82 (user): a quest or step you clicked in the window keeps the arrow until it is done
+  if ns.pinWant and ns.PinRetry then ns.PinRetry() end
   if ns.PinWaypoint and ns.PinWaypoint() then return end
   local p = r.s
   if r.s.k == "grind" then
@@ -1305,7 +1597,7 @@ local function SetWaypoint(r)
     -- a small, silent tally of where the game's markers came from (read from the saved file to check this client)
     db.poiSrc = db.poiSrc or {}
     db.poiSrc[how] = (db.poiSrc[how] or 0) + 1
-    ns.PointAt(gm, gx, gy, (StepText(r)))
+    ns.PointAt(gm, gx, gy, (StepText(r)), true)
     return
   end
   if not p.m or not p.x then
@@ -1317,7 +1609,7 @@ local function SetWaypoint(r)
   local key = r.key .. "|" .. (p.n or "")
   if lastWaypointKey == key then return end
   lastWaypointKey = key
-  ns.PointAt(p.m, p.x / 100, p.y / 100, (StepText(r)))
+  ns.PointAt(p.m, p.x / 100, p.y / 100, (StepText(r)), true)
 end
 
 ----------------------------------------------------------------------
@@ -1658,9 +1950,11 @@ local function Undo()
     if last.force then cdb.forced[last.force] = nil; BuildRoute() end
   elseif type(last) == "table" then
     for _, k in ipairs(last) do cdb.done[k] = nil end
+    if last.un then for _, k in ipairs(last.un) do cdb.done[k] = true end end   -- dev91
   else
     cdb.done[last] = nil
   end
+  ns.tripSig = nil
   lastWaypointKey = nil
   Refresh()
   notice("undone.")
@@ -1811,7 +2105,7 @@ function LegTitle(leg)
     for _, st in ipairs(leg.steps or {}) do
       if st.k == "grind" then
         local pick = Pick(st)
-        if pick and pick.n then return "Repeat " .. pick.n end
+        if pick and pick.n then return "Repeat " .. ns.PickName(pick) end
       end
     end
     return "Repeat a dungeon"
@@ -1877,9 +2171,11 @@ local function ListItems()
         -- dev39: name the dungeon it will pick at that point of the route (your level, or the stop's own level)
         for _, st in ipairs(leg.steps) do
           if st.k == "grind" then
-            local lvl = math.max(UnitLevel("player") or 1, leg.lv and leg.lv[1] or 1)
+            -- dev87: where you are now: the same pick as the step itself; further on: the level the row starts at
+            local lvl = UnitLevel("player") or 1
+            if leg ~= curLeg then lvl = math.max(lvl, math.floor((a or (leg.lv and leg.lv[1]) or 1) + 1e-6)) end
             local pick = Pick(st, lvl)
-            if pick and pick.n then it.name, it.repeatOf = "Repeat " .. pick.n, pick.n end
+            if pick and pick.n then it.name, it.repeatOf = "Repeat " .. ns.PickName(pick), pick.n end
             break
           end
         end
@@ -1936,7 +2232,14 @@ local function ListItems()
         -- a note on the card instead: "Including Hunter quests", the chains listed in the tooltip
         if #order > 0 and not it.hide then
           local cls = order[1].name:match("^(%a+):")
-          it.classNote = "Including " .. (cls or "class") .. " quests"
+          -- dev95 (user: "nothing about the Paladin quest"): name the chain on the card, the first one still open
+          local open
+          for _, ch in ipairs(order) do if not open and ch.d < ch.n then open = ch end end
+          if open then
+            it.classNote = open.name .. (#order > 1 and (" +" .. (#order - 1)) or "")
+          else
+            it.classNote = "Including " .. (cls or "class") .. " quests"
+          end
           it.classChains = order
         end
       end
@@ -1973,7 +2276,7 @@ local function JumpToLeg(target, atKey)
   end
   if first < before then
     local batch = { mark = true, force = newForce and key or nil }
-    for j = first, before - 1 do
+    for j = first, #route do   -- dev91: to the end of the route (was: up to where you were)
       if cdb.done[route[j].key] then
         cdb.done[route[j].key] = nil
         batch[#batch + 1] = route[j].key
@@ -2006,7 +2309,17 @@ local function JumpToLeg(target, atKey)
       batch[#batch + 1] = route[j].key
     end
   end
-  if #batch > 0 then table.insert(cdb.stack, batch) end
+  -- dev91 (user: the Drowned City stop said "Go" with three quests): steps of the stop you jump to, and of
+  -- everything after it, that were marked done by hand earlier come back. You are here now: nothing ahead of
+  -- you stays skipped. Undo puts the marks back.
+  local un = {}
+  for j = first, #route do
+    local k = route[j].key
+    if cdb.done[k] then cdb.done[k] = nil; un[#un + 1] = k end
+  end
+  if #un > 0 then batch.un = un end
+  if #batch > 0 or batch.un then table.insert(cdb.stack, batch) end
+  ns.tripSig = nil
   lastWaypointKey = nil
   Refresh()
   notice("jumped to " .. name .. (target.name:find("second visit") and " (2nd visit)" or "") .. ".")
@@ -2886,18 +3199,85 @@ function ns.PinSpot(pin)
   end
   local id = pin.id
   if not id or TurnedIn(id) then return nil end
-  local verb = Finished(id) and "Turn in" or (Accepted(id) and "Do" or "Accept")
+  local fin = Finished(id)
+  local verb = fin and "Turn in" or (Accepted(id) and "Do" or "Accept")
   local name = pin.name or QName(id)
   if LogIndex(id) then
-    local gm, gx, gy = ns.GamePoint(id)
-    if gm then return gm, gx, gy, verb .. ": " .. name, "g" .. id end
+    -- dev89: when the quest gets ready its marker moves to the hand-in, maybe in another zone: ask every zone
+    local turned = pin.fin ~= nil and pin.fin ~= fin
+    if turned then pin.gm = nil end
+    pin.fin = fin
+    local gm, gx, gy = ns.GamePoint(id, turned)
+    if not pin.tr then pin.tr = ns.gpTrace end   -- what the game answered the first time (for ns.PinLog)
+    if gm then
+      pin.gm, pin.gx, pin.gy = gm, gx, gy
+      return gm, gx, gy, verb .. ": " .. name, "g" .. id
+    end
   end
   local s = QuestSpot(id)
   if s then
     if not Accepted(id) and not pin.route then return nil end -- dropped from the log
     return s.m, s.x / 100, s.y / 100, verb .. ": " .. name, "q" .. id .. (s.k or "")
   end
+  -- dev89: not on our list, and the game shows no marker right now (it comes and goes while the game loads
+  -- them): stay on the place it showed last, so the arrow does not jump back to the route by itself
+  if LogIndex(id) and pin.gm then return pin.gm, pin.gx, pin.gy, verb .. ": " .. name, "g" .. id end
   return nil
+end
+
+-- dev89: the name of a quest in your log (for quests that are not on our list)
+function ns.LogTitle(id)
+  local QL = C_QuestLog
+  if QL and QL.GetTitleForQuestID then
+    local ok, t = pcall(QL.GetTitleForQuestID, id)
+    if ok and t and t ~= "" then return t end
+  end
+  local i = LogIndex(id)
+  if i and QL and QL.GetInfo then
+    local ok, info = pcall(QL.GetInfo, i)
+    if ok and info and info.title and info.questID == id then return info.title end
+  end
+  return nil
+end
+
+-- dev89: what the game answered when you picked a quest, kept in the saved file (the last 30). Silent: it is
+-- there so a "the arrow did not follow" report can be checked against what this client really returned.
+function ns.PinLog(id, name, ok, via, tr)
+  if not db then return end
+  db.pinLog = db.pinLog or {}
+  tr = tr or {}
+  local L = db.pinLog
+  L[#L + 1] = { t = time and time() or 0, id = id, n = name, via = via or "click", ok = ok and true or false,
+    src = tr.src, qm = tr.qm, here = tr.here, scan = tr.scan, ours = quests[id] and true or nil,
+    fin = (LogIndex(id) and Finished(id)) and true or nil }
+  while #L > 30 do table.remove(L, 1) end
+end
+
+-- dev89: a short line in the window (not in chat) when a quest you picked has no place
+function ns.PinNote()
+  local n = ns.pinNote
+  if not n then return nil end
+  if (GetTime and GetTime() or 0) - n.t > 20 then ns.pinNote = nil return nil end
+  return n.text
+end
+
+-- dev89: a quest you picked that had no marker yet: take it as soon as the game brings one (it loads them when
+-- its map opens), for half a minute
+function ns.PinRetry()
+  local w = ns.pinWant
+  if not w then return end
+  local now = GetTime and GetTime() or 0
+  if now - w.t > 30 or not LogIndex(w.id) or TurnedIn(w.id) then ns.pinWant = nil return end
+  local scan = now - (w.last or -10) >= 2
+  if scan then w.last = now end
+  if ns.GamePoint(w.id, scan) then
+    ns.pinWant, ns.pinNote = nil, nil
+    ns.pin = { id = w.id, name = w.name }
+    lastWaypointKey = nil
+    ns.PinLog(w.id, w.name, true, "late", ns.gpTrace)
+    -- the window is drawn before the arrow is set: draw it once more so its "Arrow:" line is there at once
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() if Refresh then Refresh() end end) end
+  end
 end
 
 function ns.PinWaypoint()
@@ -2905,10 +3285,16 @@ function ns.PinWaypoint()
   if not pin then return false end
   local m, x, y, title, key = ns.PinSpot(pin)
   if not m then
+    -- dev89: a quest still in your log lost its place: say so in the window instead of going back silently
+    if pin.id and pin.shown and LogIndex(pin.id) and not TurnedIn(pin.id) then
+      ns.pinNote = { t = GetTime and GetTime() or 0,
+        text = "The game shows no place for " .. (pin.name or QName(pin.id)) .. " any more: the arrow is back on the route." }
+    end
     ns.pin = nil
     lastWaypointKey = nil
     return false
   end
+  pin.shown = true
   pin.label = title
   key = "pin|" .. key .. "|" .. m .. "|" .. x .. "|" .. y
   if lastWaypointKey == key then return true end
@@ -2921,6 +3307,7 @@ end
 function ns.Pin(pin)
   local old = ns.pin
   ns.pin = pin
+  ns.pinWant = nil
   lastWaypointKey = nil
   if ns.PinWaypoint() then
     if Refresh then Refresh() end
@@ -2933,14 +3320,78 @@ end
 
 function ns.Unpin()
   ns.pin = nil
+  ns.pinWant, ns.pinNote = nil, nil
   lastWaypointKey = nil
 end
 
 function ns.ClickQuest(id, name)
-  if IsShiftKeyDown and IsShiftKeyDown() then ShowQuestOnMap(id) return end
-  if not ns.Pin({ id = id, name = name, route = QuestSpot(id) ~= nil }) then
-    -- no place known: show it the old way
-    ShowQuestOnMap(id)
+  if IsShiftKeyDown and IsShiftKeyDown() then
+    ns.showing = id; pcall(ShowQuestOnMap, id); ns.showing = nil   -- the map only, the arrow stays
+    return
+  end
+  if not name and not quests[id] then name = ns.LogTitle(id) end
+  ns.qMiss[id] = nil   -- dev89: a click asks every zone map now
+  local pin = { id = id, name = name, route = QuestSpot(id) ~= nil }
+  local ok = ns.Pin(pin)
+  ns.PinLog(id, name, ok, "click", pin.tr)
+  if ok then ns.pinNote = nil return end
+  -- no place known: say so in the window, show the quest the old way, and take its marker if the game brings one
+  local now = GetTime and GetTime() or 0
+  ns.pinNote = { t = now, text = "No place known for " .. (name or QName(id))
+    .. (LogIndex(id) and ": the game shows no marker for it." or ".") }
+  if LogIndex(id) then ns.pinWant = { id = id, name = name, t = now, last = now } end
+  ns.showing = id; pcall(ShowQuestOnMap, id); ns.showing = nil
+  if Refresh then Refresh() end
+  if C_Timer and C_Timer.After then C_Timer.After(21, function() if ns.pinNote and Refresh then Refresh() end end) end
+end
+
+-- dev89 (user: "It doesn't change directions to any quest I choose"; dev82: "normal questing, you click the
+-- quest and the arrow tracks that quest"): a quest you pick in the game's own quest log or on its map gets the
+-- arrow too: its round icon (the game's focus), or its name (the quest's details open). Only while the map is
+-- open: the game also changes its focus by itself (a new quest, the nearest one), and that must not pull the
+-- arrow off the route. via: "focus" or "log".
+function ns.GameChoice(id, via)
+  if not db or db.noGameFocus then return end
+  if type(id) ~= "number" or id <= 0 or ns.showing == id then return end
+  if not LogIndex(id) or TurnedIn(id) then return end
+  if ns.pin and ns.pin.id == id then return end
+  if not (WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()) then return end
+  local name = (not quests[id]) and ns.LogTitle(id) or nil
+  ns.qMiss[id] = nil
+  local pin = { id = id, name = name, route = QuestSpot(id) ~= nil }
+  local pinned = ns.Pin(pin)
+  ns.PinLog(id, name, pinned, via, pin.tr)
+  if not pinned then
+    ns.pinNote = { t = GetTime and GetTime() or 0,
+      text = "No place known for " .. (name or QName(id)) .. ": the game shows no marker for it." }
+    if Refresh then Refresh() end
+  else
+    ns.pinNote = nil
+  end
+end
+function ns.GameFocus()
+  local ST = C_SuperTrack
+  if not (ST and ST.GetSuperTrackedQuestID) then return end
+  local ok, id = pcall(ST.GetSuperTrackedQuestID)
+  if ok then ns.GameChoice(id, "focus") end
+end
+-- the quest whose details you open in the game's quest log (its name). The game may name the same quest again
+-- by itself while its details stay open, so the same quest counts once until the map is closed.
+function ns.HookGameLog()
+  if ns.logHooked then return end
+  if not (hooksecurefunc and WorldMapFrame and type(WorldMapFrame.SetFocusedQuestID) == "function") then return end
+  ns.logHooked = true
+  hooksecurefunc(WorldMapFrame, "SetFocusedQuestID", function(_, id)
+    if type(id) ~= "number" or id <= 0 or ns.showing == id or ns.logSeen == id then return end
+    ns.logSeen = id
+    -- next frame, in our own code: nothing of ours runs inside the game's quest log code
+    C_Timer.After(0, function()
+      local ok, err = pcall(ns.GameChoice, id, "log")
+      if not ok and ns.PinLog then ns.PinLog(0, tostring(err), false, "error") end
+    end)
+  end)
+  if WorldMapFrame.HookScript then
+    pcall(WorldMapFrame.HookScript, WorldMapFrame, "OnHide", function() ns.logSeen = nil end)
   end
 end
 
@@ -2953,6 +3404,7 @@ function ns.ClickStep(x)
 end
 
 ns.PIN_TIP = "Click: the arrow follows this quest. Shift-click: show it on the map."
+ns.PIN_TIP_OTHER = "Click: the arrow follows this quest, with the game's own marker for it. Shift-click: show it on the map."
 
 -- a quest as a tracker entry
 local function QuestEntry(id, inside)
@@ -2981,7 +3433,7 @@ local function QuestEntry(id, inside)
 end
 
 local STEP_ICON = { accept = "accept", inside = "accept", turnin = "turnin", ["do"] = "progress",
-  run = "progress", go = "go", grind = "grind", loot = "loot" }
+  run = "progress", go = "go", grind = "grind", loot = "loot", fp = "go" }
 
 -- yellow ? only for a turn-in that is ready now; grey ? for one that comes later
 local function IconFor(x)
@@ -3122,21 +3574,47 @@ function ns.RoleName(spec)
   return "DPS"
 end
 
+-- dev84 (user): "make the LFG message more casual". Short like players write it: "hey! 14 ret pally dps,
+-- got all 5 Deadmines quests. room for one more?" (lower case, short spec and class names, no "The").
+ns.SHORT = {
+  Paladin = "pally", Warlock = "lock", Retribution = "ret", Protection = "prot", Restoration = "resto",
+  Discipline = "disc", Affliction = "affli", Demonology = "demo", Destruction = "destro", Elemental = "ele",
+  Enhancement = "enh", Assassination = "assa", Subtlety = "sub", ["Beast Mastery"] = "bm",
+  Marksmanship = "mm", ["Feral Combat"] = "feral", Balance = "boomkin",
+}
+function ns.Short(word)
+  if not word or word == "" then return nil end
+  return ns.SHORT[word] or word:lower()
+end
+
 function ns.StatusText()
   local level = UnitLevel("player") or 1
   local cls = UnitClass and UnitClass("player") or ""
   local spec = ns.SpecName()
   local roleName = ns.RoleName(spec)
-  local who = string.format("Level %d %s%s%s", level, spec and (spec .. " ") or "", cls,
-    roleName and (", " .. (roleName == "DPS" and "DPS" or roleName:lower())) or "")   -- dev69 (user): no brackets, they look like a bot
+  local role = roleName and (roleName == "DPS" and "dps" or roleName:lower()) or nil
+  local parts = { tostring(level) }
+  parts[#parts + 1] = ns.Short(spec)
+  parts[#parts + 1] = ns.Short(cls)
+  parts[#parts + 1] = role
+  local who = table.concat(parts, " ")                        -- dev69 (user): no brackets, they look like a bot
+  local function say(name, have, total)
+    name = (name or ""):gsub("^The ", "")
+    if not have or have == 0 then
+      return string.format("hey! %s, down for %s if you %s", who, name, role and ("need a " .. role) or "have room")
+    end
+    local got
+    if have == total then
+      got = have == 1 and ("the " .. name .. " quest") or string.format("all %d %s quests", have, name)
+    else
+      got = string.format("%d %s quest%s", have, name, have == 1 and "" or "s")
+    end
+    return string.format("hey! %s, got %s. room for one more?", who, got)
+  end
   local function line(name, open)
     local have = 0
     for _, id in ipairs(open) do if Accepted(id) then have = have + 1 end end
-    if have == 0 then return string.format("Hi! %s. Up for %s %s run.", who, name:find("^[AEIOU]") and "an" or "a", name) end
-    if have == #open then
-      return string.format("Hi! %s. I have all %d %s quest%s.", who, have, name, have == 1 and "" or "s")
-    end
-    return string.format("Hi! %s. I have %d %s quest%s.", who, have, name, have == 1 and "" or "s")
+    return say(name, have, #open)
   end
   local function openIds(leg)
     local open = {}
@@ -3154,24 +3632,27 @@ function ns.StatusText()
       local x = route[i]
       if IsDungeonLeg(x.leg) and (DungeonKey(x.leg) or x.leg.name) == key then return line(key, openIds(x.leg)) end
     end
-    return string.format("Hi! %s. Up for %s %s run.", who, key:find("^[AEIOU]") and "an" or "a", key)
+    return say(key, 0, 0)
   end
   for i = current or 1, #route do
     local x = route[i]
     if x.s.k == "grind" then
       local pick = Pick(x.s)
-      return pick and pick.n and string.format("Hi! %s. Up for %s %s run.", who, pick.n:find("^[AEIOU]") and "an" or "a", pick.n) or nil
+      if not (pick and pick.n) then return nil end
+      -- dev85: the dungeon you repeat may be one you already carry quests for (its stop comes right after)
+      for j = i, #route do
+        local y = route[j]
+        if IsDungeonLeg(y.leg) and (DungeonKey(y.leg) or y.leg.name) == pick.n then
+          local open = openIds(y.leg)
+          if #open > 0 then return line(pick.n, open) end
+          break
+        end
+      end
+      return say(ns.PickName(pick), 0, 0)
     end
     local open = IsDungeonLeg(x.leg) and openIds(x.leg) or {}
     if #open > 0 then          -- ahead on the route: a dungeon you are done with (all handed in) is skipped
-      local name = DungeonKey(x.leg) or x.leg.name
-      local ids, have = open, 0
-      for _, id in ipairs(ids) do if Accepted(id) then have = have + 1 end end
-      if have == 0 then return string.format("Hi! %s. Up for %s %s run.", who, name:find("^[AEIOU]") and "an" or "a", name) end
-      if have == #ids then
-        return string.format("Hi! %s. I have all %d %s quest%s.", who, have, name, have == 1 and "" or "s")
-      end
-      return string.format("Hi! %s. I have %d %s quest%s.", who, have, name, have == 1 and "" or "s")
+      return line(DungeonKey(x.leg) or x.leg.name, open)
     end
   end
   return nil
@@ -3293,6 +3774,310 @@ function ns.DungeonOf(id)
   return key
 end
 
+----------------------------------------------------------------------
+-- dev85 (user): is a far pick-up worth the trip? "The quest, if you pick up the quest or not, should be based
+-- a little bit on which flight path you have." A pick-up far from the rest of a dungeon stop is left out when
+-- the extra travel (there, and back again to hand in), with the flight paths you know, would bring more XP
+-- as repeat runs. The window says what was left out; a click brings it back. Weighed once per stop, and again
+-- when you learn a flight path or gain a level. (All on ns: the main chunk is at Lua's 200-local limit.)
+----------------------------------------------------------------------
+-- what a quest pays you at this level. WoW: Forever pays 80% for a quest 6 levels under you, 60% at 7 and
+-- half from 8 on (EG Link turn-in records), not Classic's 40/20/10%.
+function ns.QuestPays(id, level)
+  local q = quests[id]
+  if not q or not q.xp then return 0 end
+  local d = level - (q.l or level)
+  return q.xp * ((d < 6 and 1) or (d == 6 and 0.8) or (d == 7 and 0.6) or 0.5)
+end
+
+-- XP per hour of repeat runs for you now: your measured runs, else an estimate from the dungeon's size
+function ns.RepeatRate(level)
+  local best
+  for _, x in ipairs(route) do
+    if x.s.k == "grind" and x.s.opts then
+      for _, o in ipairs(x.s.opts) do
+        if o.lo <= level + 1 and level + 1 <= o.hi then
+          local rate = Rate(o.n, level)
+          if not rate then
+            local est = EstRunXP(o, level)
+            if est then rate = est / ((ns.RunKills(o) or 150) * 0.36 + 8) * 60 end
+          end
+          if rate and (not best or rate > best) then best = rate end
+        end
+      end
+    end
+  end
+  return best or (400 * level)
+end
+
+ns.tripSkip, ns.tripList = {}, {}
+function ns.TripEval(leg)
+  local level = UnitLevel("player") or 1
+  local known, keepN = 0, 0
+  for _ in pairs(cdb.taxi or {}) do known = known + 1 end
+  for _ in pairs(cdb.tripKeep or {}) do keepN = keepN + 1 end
+  local sig = (leg and leg.name or "?") .. "|" .. known .. "|" .. level .. "|" .. keepN .. "|" .. (cdb.tripOff and 1 or 0)
+  if ns.tripSig == sig then return false end
+  ns.tripSig = sig
+  local had = next(ns.tripSkip) ~= nil
+  ns.tripSkip, ns.tripList, ns.tripLeg = {}, {}, leg
+  if cdb.tripOff or not leg or not leg.dungeon then return had end
+  -- my steps of this stop, in order
+  local S, goAt = {}, nil
+  for _, x in ipairs(route) do
+    if x.leg == leg then
+      S[#S + 1] = x
+      if x.s.k == "go" and not goAt then goAt = #S end
+    end
+  end
+  if not goAt then return had end
+  local function at(s) return s.m and s.x and (s.m .. ":" .. math.floor(s.x / 2 + 0.5) .. ":" .. math.floor(s.y / 2 + 0.5)) or nil end
+  -- quests still to pick up before the run, by the place they are picked up at
+  local groups, order = {}, {}
+  for i = 1, goAt - 1 do
+    local x = S[i]
+    if x.s.k == "accept" and not x.s.opt and at(x.s) and not cdb.done[x.key] then
+      for _, id in ipairs(x.ids) do
+        local q = quests[id]
+        if q and not q.drop and not Accepted(id) and not TurnedIn(id) and not (cdb.tripKeep and cdb.tripKeep[id]) then
+          local key = at(x.s)
+          if not groups[key] then groups[key] = { ids = {}, set = {} }; order[#order + 1] = key end
+          table.insert(groups[key].ids, id); groups[key].set[id] = true
+        end
+      end
+    end
+  end
+  if #order == 0 then return had end
+  local rate = ns.RepeatRate(level)
+  local me
+  if C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition then
+    local m = C_Map.GetBestMapForUnit("player")
+    local pos = m and C_Map.GetPlayerMapPosition(m, "player")
+    if pos then
+      local px, py = pos:GetXY()
+      if px and py then me = { m = m, x = px * 100, y = py * 100 } end
+    end
+  end
+  for _, key in ipairs(order) do
+    local g = groups[key]
+    -- everything in this stop that hangs on these quests (a follow-up needs its first part handed in)
+    local set, grew = {}, true
+    for id in pairs(g.set) do set[id] = true end
+    while grew do
+      grew = false
+      for _, x in ipairs(S) do
+        for _, id in ipairs(x.ids) do
+          local q = quests[id]
+          if q and not set[id] and not Accepted(id) and not TurnedIn(id) then
+            local dep = false
+            for _, p in ipairs(q.pa or {}) do if set[p] then dep = true end end
+            if q.po and #q.po > 0 then
+              local all = true
+              for _, p in ipairs(q.po) do if not set[p] then all = false end end
+              if all then dep = true end
+            end
+            if dep then set[id] = true; grew = true end
+          end
+        end
+      end
+    end
+    -- a step that is made only for these quests
+    local function only(x)
+      local ids = x.ids
+      -- a flight path stop is made for the quests that bring you there (tq)
+      if x.s.k == "fp" then ids = x.s.tq or {} end
+      if #ids == 0 then return false end
+      for _, id in ipairs(ids) do if not set[id] then return false end end
+      return true
+    end
+    local function placed(x) return x.s.m ~= nil and x.s.x ~= nil end
+    -- extra travel: each run of such stops, against going straight from the place before to the place after
+    local secs, okT, i = 0, true, 1
+    while i <= #S do
+      if only(S[i]) and placed(S[i]) then
+        local j = i
+        while j + 1 <= #S and only(S[j + 1]) do j = j + 1 end
+        local prev, nxt = me, nil
+        for a = i - 1, 1, -1 do
+          if placed(S[a]) and not StepDone(S[a]) then prev = S[a].s break end
+        end
+        for b = j + 1, #S do
+          if placed(S[b]) then nxt = S[b].s break end
+        end
+        local t, cur = 0, prev
+        for a = i, j do
+          if placed(S[a]) then
+            if cur then
+              local d = ns.TravelSecs(cur, S[a].s)
+              if not d then okT = false end
+              t = t + (d or 0)
+            end
+            cur = S[a].s
+          end
+        end
+        if nxt and cur then
+          local d = ns.TravelSecs(cur, nxt)
+          if not d then okT = false end
+          t = t + (d or 0)
+          if prev then t = t - (ns.TravelSecs(prev, nxt) or 0) end
+        end
+        secs = secs + math.max(0, t)
+        i = j + 1
+      else
+        i = i + 1
+      end
+    end
+    local xp, names = 0, {}
+    for id in pairs(set) do xp = xp + ns.QuestPays(id, level) end
+    for _, id in ipairs(g.ids) do names[#names + 1] = QName(id) end
+    -- left out only when it is clear: at least 8 minutes of extra travel, and under 90% of what repeat runs pay
+    if okT and secs >= 8 * 60 and xp > 0 and xp / secs * 3600 < rate * 0.9 then
+      for id in pairs(set) do ns.tripSkip[id] = true end
+      table.insert(ns.tripList, { names = table.concat(names, ", "), mins = math.floor(secs / 60 + 0.5),
+        xp = math.floor(xp + 0.5), set = set })
+    end
+  end
+  return had or next(ns.tripSkip) ~= nil
+end
+
+-- dev91: pick-ups of this stop that are marked done by hand (Done, or a jump in the Route list) while the quest
+-- is not in your log. A skipped first quest takes its follow-ups with it, so the stop can look finished with
+-- half its quests. One small entry says which ones; a click brings them back.
+function ns.SkipEntry(r)
+  if not r or not cdb or not cdb.done then return nil end
+  local labels, keys = {}, {}
+  for _, x in ipairs(route) do
+    if x.leg == r.leg and cdb.done[x.key] then
+      -- would the game itself count this step as done, without the mark?
+      cdb.done[x.key] = nil
+      local ok, natural = pcall(StepDone, x)
+      cdb.done[x.key] = true
+      if ok and not natural then
+        keys[#keys + 1] = x.key
+        if x.s.k == "accept" or x.s.k == "inside" then
+          for _, id in ipairs(x.ids) do
+            if quests[id] and not Accepted(id) and not TurnedIn(id) then labels[#labels + 1] = QName(id) end
+          end
+        elseif x.s.k == "run" then
+          labels[#labels + 1] = "the run itself"
+        else
+          local t = StepText(x)
+          labels[#labels + 1] = (tostring(t or x.s.k):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+        end
+      end
+    end
+  end
+  if #keys == 0 or #labels == 0 then return nil end
+  local shown = {}
+  for i = 1, math.min(#labels, 4) do shown[i] = labels[i] end
+  local line = table.concat(shown, ", ") .. (#labels > 4 and string.format(" and %d more", #labels - 4) or "")
+  return { icon = "grind", title = "Skipped by hand in this stop", lines = { line }, small = true, dim = true,
+    tip = "These were marked done by hand (Done, or a jump in the Route list), not by the game. "
+      .. "Quests that follow from them are left out too. Click: bring them back.",
+    onClick = function()
+      local batch = { mark = true }
+      for _, k in ipairs(keys) do
+        if cdb.done[k] then cdb.done[k] = nil; batch[#batch + 1] = k end
+      end
+      if #batch > 0 then table.insert(cdb.stack, batch) end
+      ns.tripSig = nil
+      lastWaypointKey = nil
+      if Refresh then Refresh() end
+    end }
+end
+
+-- dev91: marks whose step is gone (the step moved when the route was rebuilt) are dropped at login, for stops
+-- that are on your route. Left alone they do nothing, but a later build could line up with them again and
+-- hide a step. Marks on stops that are not on your route now are kept.
+function ns.CleanMarks()
+  if not cdb or not cdb.done then return 0 end
+  local keys, live = {}, {}
+  for _, x in ipairs(route) do keys[x.key] = true; live[x.leg.name] = true end
+  local drop = {}
+  for k in pairs(cdb.done) do
+    if type(k) == "string" and not keys[k] then
+      local leg = k:match("^(.-)|")
+      if leg and live[leg] then drop[#drop + 1] = k end
+    end
+  end
+  for _, k in ipairs(drop) do cdb.done[k] = nil end
+  return #drop
+end
+
+-- the entry under the current step that lists what this stop leaves out
+function ns.TripEntry(r)
+  if not ns.tripList or #ns.tripList == 0 or ns.tripLeg ~= r.leg then return nil end
+  local lines = {}
+  for _, g in ipairs(ns.tripList) do
+    lines[#lines + 1] = string.format("%s: about %d min of travel for %d XP", g.names, g.mins, g.xp)
+  end
+  return { icon = "grind", title = "Left out: far for what they pay", lines = lines, small = true, dim = true,
+    tip = "With the flight paths you know now, repeat runs pay more than these pick-ups in the same time. "
+      .. "Learn a flight path there and they come back by themselves. Click: do them anyway.",
+    onClick = function()
+      cdb.tripKeep = cdb.tripKeep or {}
+      for _, g in ipairs(ns.tripList or {}) do
+        for id in pairs(g.set) do cdb.tripKeep[id] = true end
+      end
+      ns.tripSig = nil
+      if Refresh then Refresh() end
+    end }
+end
+
+-- dev85 (user): short lines under the current step, only while they matter, never in chat and never a step:
+-- a group member too high for the mobs to give XP, bags almost full, gear close to breaking.
+function ns.Hints(r)
+  local out = {}
+  local k = r.s.k
+  local inInst = IsInInstance and IsInInstance()
+  -- WoW: Forever (since 14 Nov 2026): nobody in the group gets XP for a mob when a member is more than 12 levels
+  -- above it
+  local n = GetNumGroupMembers and GetNumGroupMembers() or 0
+  if type(n) == "number" and n > 1 and (k == "go" or k == "run" or k == "inside" or k == "grind" or inInst) then
+    local my, top = UnitLevel("player") or 1, 0
+    for i = 1, 4 do
+      local l = UnitExists and UnitExists("party" .. i) and UnitLevel("party" .. i)
+      if type(l) == "number" and l > top then top = l end
+    end
+    local cut = top - 12
+    -- the lowest mobs of the dungeon this step is about
+    local name = (k == "grind") and (Pick(r.s) or {}).n or DungeonKey(r.leg)
+    local low
+    for _, x in ipairs(route) do
+      if x.s.k == "grind" and x.s.opts then
+        for _, o in ipairs(x.s.opts) do
+          if o.n == name and (not low or o.lo < low) then low = o.lo end
+        end
+      end
+    end
+    low = low or (my - 2)
+    if top > my and cut > low then
+      out[#out + 1] = string.format("|cffff8000A level %d is in your group: mobs under %d give no XP.|r", top, cut)
+    end
+  end
+  if not inInst then
+    local free, any = 0, false
+    for bag = 0, 4 do
+      local f = (C_Container and C_Container.GetContainerNumFreeSlots and C_Container.GetContainerNumFreeSlots(bag))
+        or (GetContainerNumFreeSlots and GetContainerNumFreeSlots(bag))
+      if type(f) == "number" then free = free + f; any = true end
+    end
+    local worn
+    if GetInventoryItemDurability then
+      for slot = 1, 18 do
+        local cur, max = GetInventoryItemDurability(slot)
+        if type(cur) == "number" and type(max) == "number" and max > 0 and (not worn or cur / max < worn) then worn = cur / max end
+      end
+    end
+    if any and free <= 2 then
+      out[#out + 1] = "|cffffd100Bags almost full: a town trip fits here.|r"
+    elseif worn and worn < 0.2 then
+      out[#out + 1] = "|cffffd100Your gear is close to breaking: a repair fits here.|r"
+    end
+  end
+  return out
+end
+
 -- sections to show: { key, title, entries = { {icon, title, lines, dim, tip, onClick} } }
 local function BuildSections(r)
   local sections = {}
@@ -3302,6 +4087,8 @@ local function BuildSections(r)
   if pvp then s = (s and s ~= "" and (s .. "\n") or "") .. pvp end
   local full = ns.LogNote(r)
   if full then s = (s and s ~= "" and (s .. "\n") or "") .. full end
+  -- dev85: one short line each, only while it matters (a high-level group member, full bags, broken gear)
+  for _, h in ipairs(ns.Hints and ns.Hints(r) or {}) do s = (s and s ~= "" and (s .. "\n") or "") .. h end
   local stepItem
   for _, id in ipairs(r.ids) do stepItem = stepItem or QuestItem(id) end
   local cur = { icon = IconFor(r), title = t, lines = SplitLines(s), item = stepItem,
@@ -3317,6 +4104,9 @@ local function BuildSections(r)
     cur.lines[#cur.lines + 1] = "|cff5ef0dcArrow: " .. pinLabel .. "|r"
     cur.lines[#cur.lines + 1] = "|cff999999Click here to point it at this step again.|r"
   end
+  -- dev89: a quest you picked has no place: one line here (it goes away by itself), nothing in chat
+  local pinNote = ns.PinNote and ns.PinNote()
+  if pinNote then cur.lines[#cur.lines + 1] = "|cffff9900" .. pinNote .. "|r" end
   local n, done = 0, 0
   for _, x in ipairs(route) do
     if x.leg == r.leg then
@@ -3344,6 +4134,11 @@ local function BuildSections(r)
           .. "or have targeted. You press Enter to send it.", onClick = ns.PutStatus }
     end
   end
+  -- dev85: far pick-ups this stop leaves out; a click brings them back
+  local trip = ns.TripEntry and ns.TripEntry(r)
+  if trip then stepEntries[#stepEntries + 1] = trip end
+  local skipped = ns.SkipEntry and ns.SkipEntry(r)   -- dev91
+  if skipped then stepEntries[#stepEntries + 1] = skipped end
   sections[#sections + 1] = { key = "step", title = legName,
     info = string.format("%s|cffaaaaaa%d/%d|r", lv ~= "" and ("|cffffffff" .. lv .. "|r  ") or "", done + 1, n),
     entries = stepEntries }
@@ -3443,6 +4238,7 @@ local function BuildSections(r)
           e.title = (level and level > 0 and ("[" .. level .. "] ") or "") .. qtitle2
           e.onClick = function() ns.ClickQuest(qid, qtitle2) end
           if not quests[qid] and #e.lines == 0 then e.lines[1] = "" end
+          if not quests[qid] then e.tip = ns.PIN_TIP_OTHER end
           -- dev75 (user: "you haven't done all the quests but you want to go to the next part, what happens with
           -- the first quest?"): a route quest you left behind keeps where it goes. Ready: where to hand it in,
           -- click points the arrow there. Not done yet: which dungeon it is for.
@@ -3662,10 +4458,11 @@ ns.MakeGrip()
 
 function Refresh()
   if not db then return end
+  if cdb and not cdb.rides and ns.Rides then ns.Rides() end   -- dev90
   bagItems = nil
   FindCurrent()
   if not current then
-    SetArrowTarget(nil)
+    if not (ns.PinWaypoint and ns.PinWaypoint()) then SetArrowTarget(nil) end   -- dev89
     local lvl = UnitLevel("player") or 1
     local line
     local maxLevel = ns.maxLevel or 40
@@ -3838,10 +4635,13 @@ DR:SetScript("OnEvent", function(self, event, arg1)
     BuildRoute()
     for _, e in ipairs({ "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE",
       "PLAYER_LEVEL_UP", "TAXIMAP_OPENED", "ZONE_CHANGED_NEW_AREA", "PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "BAG_UPDATE_COOLDOWN",
-      "QUEST_POI_UPDATE", "ZONE_CHANGED" }) do -- dev82: the game moved a quest marker, or you walked into another part of a zone
+      "QUEST_POI_UPDATE", "ZONE_CHANGED", "SUPER_TRACKING_CHANGED",
+      "PLAYER_MOUNT_DISPLAY_CHANGED", "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE" }) do -- dev82: the game moved a quest marker, or you walked into another part of a zone
       pcall(self.RegisterEvent, self, e)
     end
     if not db.trackerPos then PlaceLikeBlizz() end
+    if ns.HookGameLog then pcall(ns.HookGameLog) end   -- dev89
+    if ns.CleanMarks then pcall(ns.CleanMarks) end      -- dev91
     -- a position saved before dev50 may hang from the bottom edge: hold it by the top from now on
     if db.trackerPos and not tostring(db.trackerPos[1]):find("^TOP") then
       C_Timer.After(1, function() if ui:IsShown() then AnchorTop() end end)
@@ -3864,10 +4664,20 @@ DR:SetScript("OnEvent", function(self, event, arg1)
   elseif event == "TAXIMAP_OPENED" then
     local ok, n = pcall(ns.LearnTaxi)
     if ok and n and n > 0 then notice(string.format("learned %d flight path%s for the arrow.", n, n > 1 and "s" or "")) end
+    ns.tripSig = nil        -- dev85: new flight paths change which far pick-ups are worth the trip
+    Soon()
   elseif event == "PLAYER_LEVEL_UP" then
     C_Timer.After(1, function() TrackXP(); BuildRoute(); Refresh() end)
+  elseif event == "SUPER_TRACKING_CHANGED" then
+    -- dev89: you focused a quest in the game's quest log or on its map
+    if ns.HookGameLog then pcall(ns.HookGameLog) end
+    if db and legs[1] and ns.GameFocus then
+      local ok, err = pcall(ns.GameFocus)
+      if not ok and ns.PinLog then ns.PinLog(0, tostring(err), false, "error") end
+    end
   elseif db and legs[1] then
     if event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD" then
+      if ns.HookGameLog then pcall(ns.HookGameLog) end   -- dev89: the game's map may load after us
       CheckInstance()
       -- the PvP flag can lag the zone change a moment
       C_Timer.After(3, function() pcall(PVP.LearnRealmType); Soon() end)
@@ -3891,6 +4701,7 @@ local function BugLine()
     (UnitFactionGroup("player") or "?") .. " " .. (select(2, UnitRace("player")) or "?") .. " " .. (playerClass or "?"),
     string.format("level %.2f", lvl + ((xpMax and xpMax > 0) and xp / xpMax or 0)),
   }
+  if lvl >= 40 then parts[#parts + 1] = (cdb and cdb.rides) and "rides" or "on foot" end   -- dev90
   if current and route[current] then
     local r = route[current]
     local ids = {}
@@ -4011,6 +4822,10 @@ SlashCmdList.DUNGEONROUTE = function(input)
     db.arrowHidden = not db.arrowHidden
     if db.arrowHidden then arrow:Hide() else lastWaypointKey = nil; Refresh() end
     msg(db.arrowHidden and "arrow hidden." or "arrow shown. Drag it to move it.")
+  elseif cmd == "follow" then
+    db.noGameFocus = (not db.noGameFocus) or nil
+    msg(db.noGameFocus and "the arrow no longer follows a quest you pick in the game's quest log or on its map."
+      or "the arrow follows a quest you pick in the game's quest log or on its map.")
   elseif cmd == "tomtom" then
     db.useTomTom = not db.useTomTom
     lastWaypointKey = nil; Refresh()
@@ -4071,6 +4886,7 @@ SlashCmdList.DUNGEONROUTE = function(input)
     msg("/cxp role tank|healer|dps|auto - the role your status says")
     msg("/cxp copy (or the Status button) - your status in a box to copy with Ctrl+C")
     msg("/cxp arrow - show or hide the arrow")
+    msg("/cxp follow - the arrow follows a quest you pick in the game's quest log or on its map (on or off)")
     msg("/cxp compact - show only the current step, without the list")
     msg("/cxp tracker - also show the game's own quest tracker")
     msg("/cxp lock - lock or unlock the window; /cxp move - put it back at the tracker's spot and size")
@@ -4183,6 +4999,8 @@ ns.MakeSettings = function()
     function() return cdb.dungeonsOnly end, function(v) cdb.dungeonsOnly = v or nil end)
   Check("Show dungeons below your level", "Keep dungeons on the route even when you have outleveled them.",
     function() return db.showAll end, function(v) db.showAll = v or nil end)
+  Check("Leave out far pick-ups *", "A quest far from the rest that pays less XP than repeat runs would in the same time is left out (the window says which). It depends on the flight paths you know.",
+    function() return not cdb.tripOff end, function(v) cdb.tripOff = (not v) or nil; ns.tripSig = nil end)
 
   Head("Group status")
   Cycle("Role in your status *", "What \"Your status for the group\" says you play. Auto: the role ticked in the group browser, else from your talents.",

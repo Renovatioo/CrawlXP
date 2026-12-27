@@ -1,0 +1,19 @@
+EG Link output for WoW: Forever
+==============================
+
+Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Source: https://github.com/JIVESCORP/eg-link-output-wowf
+(commit b0d2b4e, December 2026). Players who run the EG Link addon recorded it on WoW: Forever.
+
+What CrawlXP uses, and how it was changed:
+- Quest turn-in XP: the full XP of each quest, worked out from recorded turn-ins (the level penalty taken out;
+  quests nobody recorded are filled in from the game's own XP table by quest level). Stored as "xp" in the
+  quest tables of Data_Alliance.lua and Data_Horde.lua.
+- Quest levels and required levels: used to correct the quest tables and to set the level of each dungeon stop.
+- Flight times: the middle recorded time per route, routes with stops summed over their legs, the slower
+  direction kept. Stored as ns.flightSecs in TravelData.lua.
+- NPC and flight master positions, boss levels: used by the build tools only (travel order of the steps, the
+  level range of each dungeon); not shipped as such.
+
+World of Warcraft game content (names, quest text) is the property of Blizzard Entertainment.
+The full licence text is in LICENSE-CC-BY-4.0.txt.
